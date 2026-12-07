@@ -1,0 +1,27 @@
+{
+ "version": "draft-claude",
+ "sections": [
+  {"id": "PRE", "when": "과제 전", "title_ko": "사전 설문", "intro_ko": "실험 전에 몇 가지만 여쭙겠습니다.", "items": [
+   {"id": "PRE1", "text_ko": "현재 과정", "text_en": "Current program", "type": "single", "options": ["석사", "박사", "석박사통합", "기타"], "measures": "표본 기술", "analysis": "기술통계"},
+   {"id": "PRE2", "text_ko": "영어 논문을 얼마나 자주 읽나요?", "text_en": "How often do you read English papers?", "type": "likert7", "anchors": ["거의 읽지 않음", "매일"], "measures": "영어 논문 익숙도", "analysis": "기술통계"},
+   {"id": "PRE3", "text_ko": "생성형 AI 도구(ChatGPT 등)를 얼마나 자주 쓰나요?", "text_en": "How often do you use generative AI tools?", "type": "likert7", "anchors": ["전혀 쓰지 않음", "매일"], "measures": "AI 사용 경험", "analysis": "기술통계"}
+  ]},
+  {"id": "POST", "when": "각 블록 직후", "title_ko": "묶음 직후 설문", "intro_ko": "", "items": [
+   {"id": "TLX1", "text_ko": "정신적 요구: 이 작업은 정신적으로 얼마나 부담스러웠나요? (생각, 판단, 기억 등)", "text_en": "Mental demand", "type": "slider100", "anchors": ["매우 낮음", "매우 높음"], "measures": "NASA-TLX", "analysis": "대응표본 t / Wilcoxon"},
+   {"id": "TLX2", "text_ko": "신체적 요구: 이 작업은 신체적으로 얼마나 부담스러웠나요? (타이핑, 마우스 조작 등)", "text_en": "Physical demand", "type": "slider100", "anchors": ["매우 낮음", "매우 높음"], "measures": "NASA-TLX", "analysis": "대응표본 t / Wilcoxon"},
+   {"id": "TLX3", "text_ko": "시간적 요구: 작업 속도 때문에 얼마나 쫓기는 느낌이었나요?", "text_en": "Temporal demand", "type": "slider100", "anchors": ["매우 낮음", "매우 높음"], "measures": "NASA-TLX", "analysis": "대응표본 t / Wilcoxon"},
+   {"id": "TLX4", "text_ko": "수행: 맡은 작업을 얼마나 성공적으로 해냈다고 생각하나요?", "text_en": "Performance", "type": "slider100", "anchors": ["완벽하게 성공", "완전히 실패"], "measures": "NASA-TLX", "analysis": "대응표본 t / Wilcoxon"},
+   {"id": "TLX5", "text_ko": "노력: 그 정도로 해내기 위해 얼마나 열심히 해야 했나요?", "text_en": "Effort", "type": "slider100", "anchors": ["매우 낮음", "매우 높음"], "measures": "NASA-TLX", "analysis": "대응표본 t / Wilcoxon"},
+   {"id": "TLX6", "text_ko": "좌절: 작업 중 얼마나 불안하거나, 짜증 나거나, 스트레스를 받았나요?", "text_en": "Frustration", "type": "slider100", "anchors": ["매우 낮음", "매우 높음"], "measures": "NASA-TLX", "analysis": "대응표본 t / Wilcoxon"},
+   {"id": "POST1", "text_ko": "방금 제출한 칸 중 몇 %가 정확하다고 생각하나요?", "text_en": "Estimated accuracy", "type": "slider100", "anchors": ["0%", "100%"], "measures": "스스로 추정한 정확도", "analysis": "실제 정확도와 비교"}
+  ]},
+  {"id": "FINAL", "when": "두 블록 뒤", "title_ko": "마지막 설문", "intro_ko": "두 가지 방식을 모두 해 본 뒤의 생각을 여쭙니다.", "items": [
+   {"id": "FINAL1", "text_ko": "이런 입력 작업을 다시 한다면 어느 방식을 쓰고 싶나요?", "text_en": "Preference", "type": "likert7", "anchors": ["직접 입력", "AI 자동 입력"], "measures": "선호", "analysis": "일표본 Wilcoxon vs 4"},
+   {"id": "FINAL2", "text_ko": "그렇게 답한 이유를 적어 주세요.", "text_en": "Reason", "type": "text", "measures": "선호 이유", "analysis": "질적 보조", "required": false}
+  ]}
+ ],
+ "interview": [
+  {"id": "I1", "question_ko": "두 방식을 모두 해 보셨는데, 각각 어떠셨는지 편하게 말씀해 주세요.", "question_en": "", "purpose": "", "probes": []}
+ ],
+ "debrief_ko": "(토론 결과로 교체 예정)"
+}

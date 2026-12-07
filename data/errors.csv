@@ -1,0 +1,26 @@
+paper_id,field,wrong_value,error_type
+A3_1,title,Investigation on lithium-ion battery electrochemical characteristic based on electrochemical-thermal coupled model,"word dropped (""and thermal"")"
+A3_1,corresponding_author,Liting Wei,another co-author
+A3_1,issn,1359-4331,one digit changed
+A3_2,first_author,Xiang Liu,second author instead of first
+A3_2,volume,282,digits swapped
+A3_2,online_date,08 July 2018,day changed
+A3_3,journal,Journal of Energy Storage,similar journal name
+A3_3,year,2024,online year instead of volume year
+A3_3,doi,10.1016/j.ensm.2024.103887,digits swapped
+A5_1,title,Accommodating physical reaction schemes in DSC anode thermal stability analysis using chemical reaction neural networks,"word changed (cathode -> anode)"
+A5_1,corresponding_author,Peng Zhao,another co-author
+A5_1,year,2022,off by one
+A5_1,pages,233434,digits swapped
+A5_1,issn,0378-7735,digits swapped
+A5_2,title,Thermal runaway modeling of lithium-ion batteries: Recent advances and perspectives,"words dropped (""at different scales"")"
+A5_2,corresponding_author,Xinyi Dai,last author instead of corresponding
+A5_2,volume,96,digits swapped
+A5_2,pages,103471,digits swapped
+A5_2,online_date,18 March 2024,month changed
+A5_3,first_author,Anudeep Mallarapu,second author instead of first
+A5_3,journal,Journal of Power Sources Advances,similar journal name
+A5_3,volume,498,digits swapped
+A5_3,online_date,28 January 2021,day changed
+A5_3,doi,10.1016/j.jpowsour.2021.229469,digits swapped
+PR_A,volume,135,digits swapped (practice only)

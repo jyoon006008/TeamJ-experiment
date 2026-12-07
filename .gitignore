@@ -1,0 +1,19 @@
+# Office 임시·잠금 파일
+~$*
+# 파이썬 임시 파일
+__pycache__/
+*.pyc
+# 채점 결과·참가자 데이터는 올리지 않음
+scored/
+teamj_*.json
+node_modules/
+.env
+.env.*
+!.env.example
+_site/
+test-results/
+*.log
+# Local authoring documents and discussion materials
+*.docx
+*.pptx
+설문토론/

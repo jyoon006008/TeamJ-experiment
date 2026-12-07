@@ -1,0 +1,10 @@
+[
+ {"id": "PR_M", "pdf": "Back up_papers/Study on the effects of aging temperatures on evolutionary characteristics of thermal runaway in lithium-ion batteries.pdf",
+  "key": {"title": "Study on the effects of aging temperatures on evolutionary characteristics of thermal runaway in lithium-ion batteries",
+          "first_author": "Jingxi Zhang", "corresponding_author": "Yuanzhou Li", "journal": "Journal of Power Sources", "year": "2026",
+          "volume": "665", "pages": "238997", "online_date": "10 December 2025", "doi": "10.1016/j.jpowsour.2025.238997", "issn": "0378-7753"}},
+ {"id": "PR_A", "pdf": "Back up_papers/Inhibition effect of different interstitial materials on thermal runaway propagation in the cylindrical lithium-ion battery module.pdf",
+  "key": {"title": "Inhibition effect of different interstitial materials on thermal runaway propagation in the cylindrical lithium-ion battery module",
+          "first_author": "Chengchao Yuan", "corresponding_author": "Yang Zhao", "journal": "Applied Thermal Engineering", "year": "2019",
+          "volume": "153", "pages": "39–50", "online_date": "26 February 2019", "doi": "10.1016/j.applthermaleng.2019.02.127", "issn": "1359-4311"}}
+]

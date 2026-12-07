@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연구자 페이지 · 팀 J 실험</title>
+<link rel="stylesheet" href="app/style.css">
+</head>
+<body class="rs" data-role="researcher">
+<header class="tower">
+  <div class="tw-left">
+    <b class="tw-title">연구자 페이지</b>
+    <span id="conn" class="conn">참가자 화면 확인 중…</span>
+  </div>
+  <nav class="tw-tabs"><button id="tab-ctrl" class="on">관제</button><button id="tab-iv">인터뷰</button><button id="tab-ed">수정</button></nav>
+  <div class="tw-right">
+    <button class="btn" id="dl">데이터 내려받기 (JSON)</button>
+    <button class="btn warn-btn" id="next">다음 참가자</button>
+    <button class="btn ghost-dark" id="openp">참가자 화면 열기</button>
+  </div>
+</header>
+
+<main id="v-ctrl" class="rs-main">
+  <section class="rs-side">
+    <div id="net"></div>
+    <div id="ctrl"></div>
+    <div id="arch"></div>
+  </section>
+  <section class="rs-body">
+    <div id="prog"></div>
+    <div id="sum"></div>
+    <h2>논문별 기록 <span class="muted small">(제출하면 바로 보입니다 · 틀린 칸은 현장 확인용 대략 채점, 최종은 tools/score.py)</span></h2>
+    <div id="trials"></div>
+    <h2>설문 응답</h2>
+    <div id="surveys"></div>
+    <h2>진행 로그</h2>
+    <div id="events"></div>
+  </section>
+</main>
+
+<main id="v-iv" class="rs-main iv-main hidden">
+  <section id="iv-qs"></section>
+  <section class="rs-side" id="iv-side"></section>
+</main>
+
+<main id="v-ed" class="ed-main hidden"></main>
+
+<div id="tmodal" class="modal hidden"><div class="tm-box"><div class="tm-head" id="tm-head"></div><button class="tm-x" id="tm-x" title="닫기 (Esc)">✕</button><div class="tm-body" id="tm-body"></div></div></div>
+<div id="modal" class="modal hidden"><div class="modal-box"><p id="modal-text"></p><div class="modal-actions"><button id="modal-no" class="btn ghost">취소</button><button id="modal-yes" class="btn">확인</button></div></div></div>
+<script src="app/papers.js"></script>
+<script src="app/survey.js"></script>
+<script src="app/firebase-config.js"></script>
+<script src="app/net.js"></script>
+<script src="app/core.js"></script>
+<script src="app/researcher.js"></script>
+<script src="app/editor.js"></script>
+</body>
+</html>
