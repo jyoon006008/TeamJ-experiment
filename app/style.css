@@ -228,6 +228,7 @@ table.mini.log tr.pick:hover td { background: #eef3fd; }
 .net-card input.url { width: 100%; font-size: 12px; }
 .net-card .row { gap: 6px; flex-wrap: wrap; }
 #sync-status { position:fixed; top:4px; right:12px; z-index:90; padding:4px 9px; border-radius:5px; font-size:12px; pointer-events:none; }
+body:has(.trial-head) #sync-status { top:11px; right:auto; left:50%; transform:translateX(-50%); } /* 과제 화면: 위쪽 줄 가운데 (오른쪽 ? 버튼을 가리지 않게) */
 .sync-ok { color:#24624b; background:#edf7f1; }
 .sync-warning { color:#874900; background:#fff0cf; }
 .net-card .code { font-size:15px; letter-spacing:1px; overflow-wrap:anywhere; }
