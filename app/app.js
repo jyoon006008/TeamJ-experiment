@@ -56,6 +56,7 @@
     let wasOnline = false, bootVersion = 0;
     NET.onState((st) => {
       if (st.online && !wasOnline) NET.dropOnDisconnect("ping");
+      if (sentPending && !st.pending) ping(); // 전송이 끝나면 연구자 화면의 '전송 대기' 표시를 바로 지움
       wasOnline = st.online;
       if (!S) waiting();
     });
@@ -91,8 +92,13 @@
     rest.push(rec);
     return rest;
   }
+  // pending: 서버로 못 보낸 기록이 3초 넘게 이 컴퓨터에 남아 있음 (보통 전송은 1초 안에 끝나므로 그때만 연구자에게 알림)
+  let pendingSince = null, sentPending = false;
   const ping = () => {
-    const v = { t: Date.now(), sid: S ? S.sid : null, step: S ? S.step : null };
+    const pend = !!(NET && NET.state.pending);
+    if (!pend) pendingSince = null; else if (pendingSince === null) pendingSince = Date.now();
+    sentPending = pend && Date.now() - pendingSince > 3000;
+    const v = { t: Date.now(), sid: S ? S.sid : null, step: S ? S.step : null, pending: sentPending };
     if (NET) NET.set("ping", v); else put(KEYS.ping, v);
   };
   setInterval(ping, 2000); ping();
@@ -105,7 +111,15 @@
     window.onresize = null;
     let foot = "";
     if (NET) foot = `<p class="netline">연구자 화면과 ${NET.state.error ? "연결 안 됨: " + esc(NET.state.error) : NET.state.online ? "연결됨" : "연결 중…"}</p>`;
+    // 연구자용: 연구자 브라우저가 바뀌었을 때 이 컴퓨터를 대기 목록으로 되돌림 (실험 중에는 보이지 않음)
+    if (NET) foot += `<p class="small muted" style="margin-top:40px"><button class="btn ghost sm" id="leave-room">연구자용 · 이 컴퓨터 연결 해제</button></p>`;
     app.innerHTML = `<div class="page center"><h1>잠시 기다려 주세요</h1><p class="muted">연구자가 곧 시작합니다.</p>${foot}</div>`;
+    const leave = document.getElementById("leave-room");
+    if (leave) leave.onclick = async () => {
+      if (!(await confirmModal("연구자용 기능입니다. 이 컴퓨터와 지금 연구자 화면의 연결을 끊고 대기 목록으로 돌아갈까요? 다시 쓰려면 연구자가 연구자 화면에서 이 컴퓨터를 다시 선택해야 합니다.", "연결 해제", "취소"))) return;
+      try { await NET.leave(); location.replace(NET.url("experiment.html", null)); }
+      catch (e) { await confirmModal("연결을 해제하지 못했습니다: " + e.message, "확인", "닫기"); }
+    };
 
   }
 

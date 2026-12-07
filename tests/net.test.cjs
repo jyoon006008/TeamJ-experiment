@@ -68,3 +68,15 @@ test('reset keeps device pairing; unpair is blocked while a session is active',a
   assert.equal(h.db.get(`rooms/${room}/device`),'device-one');assert.ok(h.db.get('bindings/device-one'));
   h.db.set(`rooms/${room}/start`,{sid:'active'});await assert.rejects(h.net.unpair(),/현재 기록/);
 });
+test('participant can release its own pairing only while no session is active',async()=>{
+  const h=harness();h.db.set(`rooms/${room}/participant`,'participant');h.db.set(`rooms/${room}/device`,'participant');
+  h.db.set('bindings/participant',{owner:'owner',room});h.db.set(`rooms/${room}/start`,{sid:'active'});
+  await assert.rejects(h.net.leave(),/진행 중인 실험/);assert.equal(h.writes.length,0);
+  h.db.delete(`rooms/${room}/start`);await h.net.leave();
+  assert.deepEqual(Object.keys(h.writes[0].v).sort(),['bindings/participant',`rooms/${room}/device`,`rooms/${room}/participant`,`rooms/${room}/ping`].sort());
+  assert.ok(Object.values(h.writes[0].v).every(v=>v===null));
+});
+test('participant release never touches another computer slot',async()=>{
+  const h=harness();h.db.set(`rooms/${room}/participant`,'someone-else');h.db.set(`rooms/${room}/device`,'someone-else');
+  await h.net.leave();assert.equal(h.writes.length,0);
+});

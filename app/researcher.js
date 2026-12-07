@@ -59,6 +59,8 @@
   $("dl").onclick = () => { if (S) { exportData(S); archive(S); update(); } };
   $("next").onclick = async () => {
     if (!S) { setView("ctrl"); const el = $("pid"); if (el) el.focus(); return; }
+    // 참가자 컴퓨터에 아직 서버로 못 보낸 기록이 있으면, 지금 넘어가면 그 기록은 이 JSON에 들어가지 않는다
+    if (NET && lastPing && lastPing.pending && Date.now() - lastPingAt < 6000 && !(await modal(`참가자 컴퓨터에 아직 서버로 보내지 못한 기록이 있습니다. 지금 넘어가면 그 기록은 이 JSON에 빠집니다. 위쪽 상태가 '참가자 화면 연결됨'으로 바뀔 때까지 기다린 뒤 다시 누르는 것을 권합니다.`, "그래도 넘어가기", "기다리기"))) return;
     if (!isEnd(S) && !(await modal(`${S.pid}는 아직 끝나지 않았습니다 (${stepLabel(S)}). 기록을 보관하고 참가자 화면을 대기 상태로 바꿀까요?`, "끝내고 다음으로"))) return;
     if (!exported(S)) {
       const r = await modal(`${S.pid}의 JSON을 아직 내려받지 않았습니다. 지금 내려받을까요? (인터뷰 메모 포함)`, "내려받기", "내려받지 않고 넘어가기");
@@ -383,8 +385,8 @@
     const alive = NET ? !!(p && Date.now() - lastPingAt < 6000) : p && Date.now() - p.t < 6000;
     const c = $("conn");
     if (NET && (NET.state.error || !NET.state.online)) { c.className = "conn off"; c.textContent = NET.state.error ? "원격 연결 안 됨" : NET.state.ever ? "인터넷 연결 끊김 · 다시 연결 중" : "원격 연결 중…"; return; }
-    c.className = "conn " + (alive ? "on" : "off");
-    c.textContent = alive ? (S && p.sid === S.sid ? "참가자 화면 연결됨" : S ? "참가자 화면 연결됨 (불러오는 중)" : "참가자 화면 연결됨 · 대기") : NET ? "참가자 화면 응답 없음 (꺼짐·인터넷 끊김)" : "참가자 화면 꺼짐";
+    c.className = "conn " + (alive && !p.pending ? "on" : "off");
+    c.textContent = alive ? (p.pending ? "참가자 화면 연결됨 · 기록 서버 전송 대기" : S && p.sid === S.sid ? "참가자 화면 연결됨" : S ? "참가자 화면 연결됨 (불러오는 중)" : "참가자 화면 연결됨 · 대기") : NET ? "참가자 화면 응답 없음 (꺼짐·인터넷 끊김)" : "참가자 화면 꺼짐";
   }
   function tick() {
     renderConn(); renderElapsed();

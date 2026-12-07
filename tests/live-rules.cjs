@@ -38,6 +38,8 @@ const env=(sid,v)=>({sid,payload:JSON.stringify({sid,...v})});
   ok(await req(owner,'start','PUT',env('qa-session',{pid:'TEST_RULES'})));
   denied(await req(owner,bindingPath,'DELETE'));
   denied(await req(owner,'participant','DELETE'));
+  denied(await req(participant,bindingPath,'DELETE'));
+  denied(await req(participant,'device','DELETE'));
   ok(await req(participant,'start'));
   denied(await req(null,'start'));denied(await req(outsider,'start'));
   denied(await req(participant,'start','PUT',env('bad',{})));
@@ -54,7 +56,11 @@ const env=(sid,v)=>({sid,payload:JSON.stringify({sid,...v})});
   denied(await req(participant,'session','PUT',env('qa-session',{old:true})));
   ok(await req(participant,'session','PUT',env('second-session',{fresh:true})));
   ok(await req(owner,'','PATCH',{start:null,session:null,cmd:null}));
-  ok(await req(owner,'/','PATCH',{['bindings/'+participant.localId]:null,['rooms/'+room+'/participant']:null,['rooms/'+room+'/device']:null,['rooms/'+room+'/ping']:null}));
+  const unbind={['bindings/'+participant.localId]:null,['rooms/'+room+'/participant']:null,['rooms/'+room+'/device']:null,['rooms/'+room+'/ping']:null};
+  denied(await req(outsider,bindingPath,'DELETE'));denied(await req(outsider,'device','DELETE'));denied(await req(outsider,'participant','DELETE'));
+  ok(await req(participant,'/','PATCH',unbind)); // participant computer releases itself when no session is active
+  ok(await req(owner,'device','PUT',participant.localId));ok(await req(owner,bindingPath,'PUT',{owner:owner.localId,room}));
+  ok(await req(owner,'/','PATCH',unbind));
   ok(await req(participant,devicePath,'DELETE'));
   console.log(JSON.stringify({passed:checks,description:'live Firebase role permissions, relay, stale-session rejection and reset'}));
  }finally{

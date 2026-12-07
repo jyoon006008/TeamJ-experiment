@@ -34,12 +34,16 @@
       return;
     }
     if(!local&&role==='participant'){
+      // 이 방에 연결된 컴퓨터일 때만 실험 화면을 연다. 연결이 없거나 다른 방이면(복원된 옛 탭 등) 고정 대기 화면으로 돌아간다
+      show('실험 연결을 확인하고 있습니다…');
       const be=await T.connect();
-      let wasBound=false;
-      be.on('bindings/'+be.uid,binding=>{
-        if(binding&&binding.room===T.room)wasBound=true;
-        else if(wasBound)location.replace(T.url('experiment.html',null));
-      },console.error);
+      await new Promise(resolve=>{
+        let checked=false;
+        be.on('bindings/'+be.uid,binding=>{
+          if(binding&&binding.room===T.room){if(!checked){checked=true;resolve();}}
+          else location.replace(T.url('experiment.html',null));
+        },e=>{console.error(e);if(!checked){checked=true;resolve();}});
+      });
     }
     if(role==='researcher'){
       await script('app/researcher.js');await script('app/editor.js');

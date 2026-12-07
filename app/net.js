@@ -115,6 +115,17 @@
       if(binding&&binding.owner===be.uid&&binding.room===room)patch['bindings/'+uid]=null;
       await be.update('',patch);
     },
+    async leave(){ // 참가자 컴퓨터가 스스로 연결을 푼다(연구자 브라우저가 바뀐 경우). 진행 중인 실험이 있으면 막는다
+      if(!room||role!=='participant')return;
+      be=await connect();
+      if(await be.get(full('start')))throw new Error('진행 중인 실험이 있어 해제할 수 없습니다. 연구자 화면에서 다음 참가자를 먼저 눌러 주세요.');
+      const [binding,member,device]=await Promise.all([be.get('bindings/'+be.uid),be.get(full('participant')),be.get(full('device'))]);
+      const patch={};
+      if(binding)patch['bindings/'+be.uid]=null;
+      if(member===be.uid){patch[full('participant')]=null;patch[full('ping')]=null;}
+      if(device===be.uid)patch[full('device')]=null;
+      if(Object.keys(patch).length)await be.update('',patch);
+    },
     newRoom(){const a=new Uint8Array(20);crypto.getRandomValues(a);return[...a].map(n=>ALPHA[n%ALPHA.length]).join('');},
     onState(f){listeners.push(f);f(state);},
     queueSession,
