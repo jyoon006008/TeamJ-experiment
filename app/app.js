@@ -150,12 +150,26 @@
       <li>모두 입력했으면 오른쪽 아래 <b>제출</b>을 누릅니다. 제출한 뒤에는 돌아갈 수 없습니다.</li></ul>
       ${fieldGuide()}`, "연습 시작", null, "wide"); // 위치 안내 그림을 크게 보이려고 이 화면만 본문 폭을 넓힘
   }
+  const GUIDE_FIGS = `<div class="guide"><figure><img src="images/guide_top.jpg" alt="논문 위쪽: 저널 정보 줄, 제목, 저자" title="눌러서 크게 보기"><figcaption>논문 위쪽: ① 저널·권·연도·페이지 줄 ② 제목 ③ 제1저자 ④ 교신저자(*)</figcaption></figure>
+        <figure><img src="images/guide_bottom.jpg" alt="논문 아래쪽 각주: DOI, 온라인 게재일, ISSN" title="눌러서 크게 보기"><figcaption>논문 맨 아래 각주: ⑤ DOI ⑥ 온라인 게재일(Available online) ⑦ ISSN</figcaption></figure></div>`;
+  // 과제 화면의 ? 버튼: 안내 화면에서 본 위치 그림을 다시 보여 줌
+  function openHelp(onClose) {
+    const m = document.createElement("div");
+    m.className = "help-pop";
+    m.innerHTML = `<div class="help-box" role="dialog" aria-label="정보 위치 안내"><div class="help-top"><b>어디에 있나요?</b><button type="button" class="help-x" title="닫기 (Esc)">✕</button></div>
+      <p class="small muted" style="margin:0 0 12px">모든 논문이 같은 형식입니다. 위쪽에 저널·권·연도·제목·저자, 맨 아래 각주에 DOI·게재일·ISSN이 있습니다. 그림을 누르면 크게 볼 수 있습니다.</p>${GUIDE_FIGS}</div>`;
+    const close = () => { m.remove(); document.removeEventListener("keydown", onKey); if (onClose) onClose(); };
+    const onKey = (ev) => { if (ev.key === "Escape" && !document.querySelector(".zoom")) close(); };
+    m.onclick = (ev) => { if (ev.target === m) close(); };
+    m.querySelector(".help-x").onclick = close;
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(m);
+  }
   function fieldGuide() {
     return `<h2>어디에 있나요?</h2>
       <p class="small muted">모든 논문이 같은 형식(Elsevier)입니다. 위쪽에 저널·권·연도·제목·저자, 맨 아래 각주에 DOI·게재일·ISSN이 있습니다.</p>
       <p class="small muted">이미지를 누르면 크게 볼 수 있습니다 (다시 누르거나 Esc로 닫기).</p>
-      <div class="guide"><figure><img src="images/guide_top.jpg" alt="논문 위쪽: 저널 정보 줄, 제목, 저자" title="눌러서 크게 보기"><figcaption>논문 위쪽: ① 저널·권·연도·페이지 줄 ② 제목 ③ 제1저자 ④ 교신저자(*)</figcaption></figure>
-        <figure><img src="images/guide_bottom.jpg" alt="논문 아래쪽 각주: DOI, 온라인 게재일, ISSN" title="눌러서 크게 보기"><figcaption>논문 맨 아래 각주: ⑤ DOI ⑥ 온라인 게재일(Available online) ⑦ ISSN</figcaption></figure></div>
+      ${GUIDE_FIGS}
       <h2>입력 규칙</h2><table class="mini">
       <tr><th>칸</th><th>입력할 내용</th></tr>
       <tr><td>제1저자</td><td>저자 목록의 첫 번째 사람. 공동 제1저자가 표시돼 있으면 모두 쉼표로 구분해 입력</td></tr>
@@ -210,7 +224,7 @@
     const head = st.block === "practice" ? `연습 · ${blockName(st.mode)}` : `${blockName(st.mode)}`;
     const split = get("teamj_split_v1") || 0.58;
     app.innerHTML = `<div class="trial">
-      <div class="trial-head"><span class="mode">${head}</span><span class="count">${st.i} / ${st.n}</span></div>
+      <div class="trial-head"><span class="mode">${head}</span><span class="head-r"><span class="count">${st.i} / ${st.n}</span><button type="button" class="help-btn" id="help" title="정보 위치 안내 (어디에 있나요?)" aria-label="정보 위치 안내">?</button></span></div>
       <div class="trial-main" id="tm">
         <div class="viewer" id="viewer" style="width:${(split * 100).toFixed(2)}%"><div class="viewer-tools"><button id="zout" title="축소">－</button><button id="zin" title="확대">＋</button><button id="zfit">폭에 맞춤</button><span class="muted small" id="zlab"></span><span class="muted small tip">글자를 드래그·더블클릭해 복사할 수 있습니다</span></div>
           <div class="viewer-scroll" id="vs"><div class="pagewrap" id="pw"><img id="pg" alt="논문 첫 페이지" draggable="false"><div class="tl" id="tl">${textLayerHtml(p.id)}</div></div></div></div>
@@ -225,7 +239,7 @@
         </form></div></div>`;
     const rec = { pid: S.pid, order: S.order, block: st.block, block_no: st.bi || 0, trial_no: st.i, paper_id: p.id, cond: p.cond, mode: st.mode,
       prefill: ai ? { ...p.prefill } : null, injected_fields: ai ? (p.errors || []) : [], key: { ...p.key }, values: {}, changed: {}, inputs: {}, focus_ms: {},
-      pastes: {}, paste_log: [], copies: 0, copy_log: [], zoom_events: 0, split_events: 0 };
+      pastes: {}, paste_log: [], copies: 0, copy_log: [], zoom_events: 0, split_events: 0, help_opens: 0, help_log: [] };
     FIELDS.forEach(([k]) => { rec.inputs[k] = 0; rec.focus_ms[k] = 0; rec.pastes[k] = 0; });
     const inputs = FIELDS.map(([k]) => document.getElementById("i_" + k));
     if (ai) FIELDS.forEach(([k], j) => { inputs[j].value = p.prefill[k]; });
@@ -248,6 +262,10 @@
         rec.pastes[k]++; rec.paste_log.push({ field: k, ms: rel(), text: raw.slice(0, 300) });
       });
     });
+    document.getElementById("help").onclick = () => { // 위치 안내 팝업 (연 시각·보고 있던 시간 기록)
+      const at = now(); rec.help_opens++; const h = { ms: rel(), open_ms: null }; rec.help_log.push(h);
+      openHelp(() => { h.open_ms = Math.round(now() - at); });
+    };
     // 논문 보기: 확대·축소
     const img = document.getElementById("pg"), vs = document.getElementById("vs"), pw = document.getElementById("pw");
     let zoom = 1; // 1 = 폭에 맞춤

@@ -231,3 +231,11 @@ table.mini.log tr.pick:hover td { background: #eef3fd; }
 .sync-ok { color:#24624b; background:#edf7f1; }
 .sync-warning { color:#874900; background:#fff0cf; }
 .net-card .code { font-size:15px; letter-spacing:1px; overflow-wrap:anywhere; }
+/* 과제 화면 ? 버튼과 위치 안내 팝업 */
+.trial-head .head-r { display: flex; align-items: center; gap: 12px; }
+.help-btn { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--accent, #2457c5); background: #fff; color: var(--accent, #2457c5); font-weight: 800; font-size: 16px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.help-btn:hover, .help-btn:focus-visible { background: var(--accent, #2457c5); color: #fff; outline: none; }
+.help-pop { position: fixed; inset: 0; z-index: 40; background: rgba(20,25,35,.45); display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 28px 0; }
+.help-box { background: #fff; border-radius: 10px; width: min(1100px, 94vw); padding: 18px 22px 22px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.help-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 17px; }
+.help-x { border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--muted); padding: 2px 6px; }
