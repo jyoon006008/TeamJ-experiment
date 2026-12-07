@@ -8,7 +8,7 @@
   const role=document.body.dataset.role, cfg=window.TEAMJ_FIREBASE;
   const configured=!!(window.TEAMJ_NET_BACKEND||(cfg&&cfg.apiKey&&cfg.databaseURL));
   const SDK='https://www.gstatic.com/firebasejs/10.12.2/';
-  const state={online:false,ever:false,ready:false,error:null,pending:false,savedAt:null};
+  const state={online:false,ever:false,ready:false,error:null,pending:false,savedAt:null,notOwner:false};
   const listeners=[];
   let be,ready,backendPromise,flight=false,approvedSid=null;
   const outboxKey='teamj_outbox_v2@'+room+'_'+role;
@@ -51,8 +51,11 @@
       if(!configured)throw new Error('Firebase 프로젝트 설정이 필요합니다.');
       be=await connect();
       if(role==='researcher'){
+        // 다른 브라우저가 만든 방(북마크·동기화된 ?room= 주소 등)이면 쓰기 전에 알아낸다. 쓰려고 하면 규칙이 permission_denied로 막음
+        const current=await be.get(full('owner'));
+        if(current&&current!==be.uid){state.notOwner=true;throw new Error('다른 연구자 브라우저가 만든 방입니다. 이 브라우저의 방으로 이동합니다.');}
         const owner=await be.claim(full('owner'),be.uid);
-        if(owner!==be.uid)throw new Error('이 방을 만든 연구자 브라우저에서 열어 주세요. 다른 연구자는 새 방을 만드세요.');
+        if(owner!==be.uid){state.notOwner=true;throw new Error('이 방을 만든 연구자 브라우저에서 열어 주세요. 다른 연구자는 새 방을 만드세요.');}
       }else{
         if(!await be.get(full('owner')))throw new Error('방이 없습니다. 연구자가 방을 먼저 열어야 합니다.');
         const member=await be.claim(full('participant'),be.uid);

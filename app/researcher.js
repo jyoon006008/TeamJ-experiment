@@ -5,7 +5,10 @@
  */
 (function () {
   "use strict";
-  const { FIELDS, KEYS, SV, iso, esc, get, put, blockName, newSession, stepLabel, exportData, quickScore } = window.TJ;
+  const { FIELDS, KEYS, SV, iso, esc, get, put, blockName, newSession, stepLabel, exportData, exportPayload, quickScore } = window.TJ;
+  const STORE = window.TEAMJ_STORE || null; // 팀 비공개 저장소 (teamstore.js)
+  let teamEdit = false; const autoSent = new Set();
+  const teamUpload = (s) => { if (STORE && STORE.configured() && s) STORE.upload(exportPayload(s)); };
   const $ = (id) => document.getElementById(id);
   let S = get(KEYS.session);
   let shownSid, ivSid;
@@ -66,7 +69,7 @@
       const r = await modal(`${S.pid}의 JSON을 아직 내려받지 않았습니다. 지금 내려받을까요? (인터뷰 메모 포함)`, "내려받기", "내려받지 않고 넘어가기");
       if (r) exportData(S);
     }
-    archive(S);
+    archive(S); teamUpload(S); // 인터뷰 메모까지 포함해 팀 저장소에 다시 올림
     if (NET) {
       try { await NET.reset(); }
       catch (e) { await modal("방 초기화가 완료되지 않았습니다: " + e.message, "확인", "닫기"); return; }
@@ -94,7 +97,7 @@
         if (NET && (!deviceUid || !lastPing || Date.now()-lastPingAt>6000)) { await modal("먼저 대기 중인 참가자 컴퓨터를 연결하고, 화면 연결됨 표시를 확인해 주세요.", "확인", "닫기"); return; }
         const pid = pidEl.value.trim();
         if (!pid) { pidEl.focus(); return; }
-        const used = Object.values(get(KEYS.archive, {})).some((s) => s.pid === pid);
+        const used = Object.values(get(KEYS.archive, {})).some((s) => s.pid === pid) || ((STORE && STORE.state.list) || []).some((m) => m.pid === pid);
         if (used && !(await modal(`${pid} 기록이 이미 있습니다. 같은 번호로 새로 시작할까요?`, "새로 시작"))) return;
         const fresh = newSession(pid, orderEl.value, $("note").value.trim());
         fresh.step_t = iso();
@@ -147,8 +150,8 @@
       return;
     }
     if (past) {
-      const nt = get(KEYS.notes, {})[past.sid];
-      const memo = nt ? (SV.interview || []).filter((q) => nt.q[q.id] && (nt.q[q.id].asked || nt.q[q.id].memo)).map((q) => `<div><b>${esc(q.id)}</b>${nt.q[q.id].asked ? "" : ' <span class="muted">(안 물음)</span>'} ${esc(nt.q[q.id].memo || "")}</div>`).join("") + (nt.memo ? `<div><b>전체</b> ${esc(nt.memo)}</div>` : "") : "";
+      const nt = get(KEYS.notes, {})[past.sid] || past.interview; // 팀 기록에서 가져온 기록은 파일에 든 메모를 보여 줌
+      const memo = nt ? (SV.interview || []).filter((q) => (nt.q || {})[q.id] && (nt.q[q.id].asked || nt.q[q.id].memo)).map((q) => `<div><b>${esc(q.id)}</b>${nt.q[q.id].asked ? "" : ' <span class="muted">(안 물음)</span>'} ${esc(nt.q[q.id].memo || "")}</div>`).join("") + (nt.memo ? `<div><b>전체</b> ${esc(nt.memo)}</div>` : "") : "";
       $("prog").innerHTML = `<div class="viewing"><div><b>지난 참가자 기록 보기 · ${esc(past.pid)}</b> <span class="small">${past.order === "MA" ? "직접 → AI" : "AI → 직접"} · 시작 ${esc(new Date(past.created).toLocaleString())} · ${isEnd(past) ? "완료" : "중간에 끝남 (" + esc(stepLabel(past)) + ")"}${exported(past) ? " · JSON 받음" : ""}</span></div>
         <button class="btn sm" id="backcur">${S ? `현재 참가자(${esc(S.pid)})로 돌아가기` : "닫기"}</button></div>
         <div class="card"><h2 style="margin:0 0 6px">인터뷰 메모</h2>${memo ? `<div class="small evlog">${memo}</div>` : '<p class="small muted" style="margin:0">메모 없음</p>'}
@@ -396,8 +399,9 @@
 
   function update() {
     if ((S ? S.sid : null) !== shownSid) { shownSid = S ? S.sid : null; renderCtrl(); }
-    if (S && isEnd(S)) archive(S); // 끝나면 브라우저에 백업만 (JSON 내려받기는 버튼으로)
-    renderTower(); renderBody(); renderArchive(); renderConn(); renderNet();
+    if (S && isEnd(S)) archive(S); // 끝나면 브라우저에 백업 (JSON 내려받기는 버튼으로)
+    if (S && isEnd(S) && STORE && STORE.configured() && !STORE.uploadedAt(S.sid) && !autoSent.has(S.sid)) { autoSent.add(S.sid); teamUpload(S); } // 끝나면 팀 저장소에 자동으로
+    renderTower(); renderBody(); renderArchive(); renderConn(); renderNet(); renderTeam();
     if (view === "iv") renderInterview(false);
     if (view === "ed" && window.TEAMJ_ED) window.TEAMJ_ED.lock();
   }
@@ -406,6 +410,52 @@
     else if (e.key === KEYS.ping) renderConn();
     else if (e.key === KEYS.exported || e.key === KEYS.archive) update();
   });
+  // ---------- 팀 기록 (비공개 GitHub 저장소): 끝난 참가자 기록을 올리고, 다른 컴퓨터에서 올린 기록도 본다
+  function renderTeam() {
+    const el = $("team"); if (!el || !STORE) return;
+    const st = STORE.state;
+    if (!STORE.configured() || teamEdit) {
+      el.innerHTML = `<div class="card"><h2>팀 기록 (비공개 저장소)</h2>
+        <p class="small muted" style="margin:0 0 8px">끝난 참가자 기록을 팀의 <b>비공개</b> GitHub 저장소에 올려 다른 컴퓨터에서도 봅니다. 저장소 이름과 토큰은 이 브라우저에만 저장됩니다.</p>
+        <div class="field-line"><label>저장소 (owner/name)</label><input id="ts-repo" type="text" placeholder="예: jyoon006008/TeamJ-data" value="${esc(STORE.repo() || "")}" autocomplete="off"></div>
+        <div class="field-line"><label>토큰</label><input id="ts-token" type="password" placeholder="github_pat_…" autocomplete="off"></div>
+        <div class="row"><button class="btn sm" id="ts-save">저장하고 확인</button>${STORE.configured() ? '<button class="btn ghost sm" id="ts-cancel">취소</button>' : ""}${STORE.repo() ? '<button class="btn ghost sm" id="ts-clear">이 브라우저에서 토큰 지우기</button>' : ""}</div>
+        <p class="small muted">설정 방법: 원격_연결_설정.md의 '팀 기록' 절</p></div>`;
+      $("ts-save").onclick = async () => {
+        $("ts-save").disabled = true;
+        try { STORE.setConfig($("ts-repo").value, $("ts-token").value); await STORE.check(); teamEdit = false; STORE.refresh(); renderTeam(); }
+        catch (e) { $("ts-save").disabled = false; await modal("팀 기록 저장소를 쓸 수 없습니다: " + e.message, "확인", "닫기"); }
+      };
+      if ($("ts-cancel")) $("ts-cancel").onclick = () => { teamEdit = false; renderTeam(); };
+      if ($("ts-clear")) $("ts-clear").onclick = async () => { if (await modal("이 브라우저에 저장된 팀 기록 저장소 이름과 토큰을 지울까요? 저장소에 올린 기록은 그대로 남습니다.", "지우기")) { STORE.clearConfig(); teamEdit = false; renderTeam(); } };
+      return;
+    }
+    const cur = !S ? "" : st.busy[S.sid] ? "올리는 중…" : st.error[S.sid] ? `<span class="warn">올리지 못함: ${esc(st.error[S.sid])}</span>` : STORE.uploadedAt(S.sid) ? `올림 ${hm(STORE.uploadedAt(S.sid))}` : isEnd(S) ? "올리는 중…" : "끝나면 자동으로 올립니다";
+    const failed = Object.keys(st.error).filter((sid) => !S || sid !== S.sid);
+    const list = st.list || [];
+    const day = (t) => { if (!t) return ""; const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${hm(t)}`; };
+    el.innerHTML = `<div class="card"><h2>팀 기록 <span class="small muted">${esc(STORE.repo())}</span></h2>
+      ${S ? `<p class="small" style="margin:0 0 6px">현재 ${esc(S.pid)}: ${cur}${st.error[S.sid] ? ' <button class="btn ghost sm" id="ts-retry">다시 올리기</button>' : ""}</p>` : ""}
+      ${failed.length ? `<p class="small warn">올리지 못한 기록 ${failed.length}개 (보관 목록의 JSON 버튼을 누르면 다시 올립니다)</p>` : ""}
+      ${st.listError ? `<p class="small warn">${esc(st.listError)}</p>` : ""}
+      ${list.length ? `<table class="mini arch">${list.map((m) => `<tr class="pick" data-path="${esc(m.path)}" title="눌러서 이 참가자 기록 보기"><td><b>${esc(m.pid)}</b></td><td class="small">${day(m.created)}</td><td>${m.done ? '<span class="pill done">완료</span>' : '<span class="pill live">중단</span>'}</td></tr>`).join("")}</table>` : `<p class="small muted">${st.loading ? "불러오는 중…" : "아직 올린 기록이 없습니다."}</p>`}
+      <div class="row" style="margin-top:8px"><button class="btn ghost sm" id="ts-refresh">${st.loading ? "불러오는 중…" : "새로고침"}</button><button class="btn ghost sm" id="ts-edit">설정</button></div>
+      <p class="small muted">줄을 누르면 그 기록을 이 브라우저로 가져와 오른쪽에 보여 줍니다.</p></div>`;
+    $("ts-refresh").onclick = () => STORE.refresh();
+    $("ts-edit").onclick = () => { teamEdit = true; renderTeam(); };
+    if ($("ts-retry")) $("ts-retry").onclick = () => teamUpload(S);
+    el.querySelectorAll("tr[data-path]").forEach((tr) => (tr.onclick = async () => {
+      try {
+        const rec = await STORE.fetchRecord(tr.dataset.path);
+        if (!get(KEYS.archive, {})[rec.sid]) archive(rec); // 이 브라우저에 없을 때만 (이 컴퓨터의 기록이 더 최신일 수 있음)
+        viewSid = S && rec.sid === S.sid ? null : rec.sid;
+        if (view !== "ctrl") setView("ctrl");
+        update(); window.scrollTo(0, 0);
+      } catch (e) { modal("기록을 불러오지 못했습니다: " + e.message, "확인", "닫기"); }
+    }));
+  }
+  if (STORE) { STORE.onChange(renderTeam); if (STORE.configured()) STORE.refresh(); setInterval(() => { if (STORE.configured()) STORE.refresh(); }, 60000); }
+
   // ---------- 다른 컴퓨터 연결 (방 코드)
   function renderNet() {
     const el = $("net"); if (!el) return;

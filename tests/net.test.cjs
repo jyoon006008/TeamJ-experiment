@@ -80,3 +80,8 @@ test('participant release never touches another computer slot',async()=>{
   const h=harness();h.db.set(`rooms/${room}/participant`,'someone-else');h.db.set(`rooms/${room}/device`,'someone-else');
   await h.net.leave();assert.equal(h.writes.length,0);
 });
+test('researcher opening a room made by another browser is detected before any write',async()=>{
+  const h=harness('researcher');h.db.set(`rooms/${room}/owner`,'other-browser');
+  assert.equal(await h.net.init(),false);assert.equal(h.net.state.notOwner,true);
+  assert.equal(h.db.get(`rooms/${room}/owner`),'other-browser');assert.equal(h.writes.length,0);
+});

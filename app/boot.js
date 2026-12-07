@@ -47,7 +47,17 @@
     }
     if(role==='researcher'){
       await script('app/researcher.js');await script('app/editor.js');
-      if(!local&&await T.init())localStorage.setItem('teamj_researcher_room_v3',T.room);
+      if(!local){
+        if(await T.init())localStorage.setItem('teamj_researcher_room_v3',T.room);
+        else if(T.state.notOwner){ // 다른 브라우저의 방 주소로 들어옴 → 이 브라우저의 방(없으면 새 방)으로
+          if(localStorage.getItem('teamj_researcher_room_v3')===T.room)localStorage.removeItem('teamj_researcher_room_v3');
+          sessionStorage.setItem('teamj_room_moved',T.room);location.replace(T.url('researcher.html',null));return;
+        }
+        const moved=sessionStorage.getItem('teamj_room_moved');
+        if(moved){sessionStorage.removeItem('teamj_room_moved');const n=document.createElement('div');n.className='card';n.style.cssText='margin:12px 24px;padding:12px 16px;border-left:4px solid #d97706';
+          n.textContent='다른 브라우저에서 만든 방 주소('+moved.slice(0,6)+'…)로 열려서 이 브라우저의 방으로 옮겼습니다. 북마크는 ?room= 없는 고정 주소(researcher.html)로 저장하세요.';
+          n.onclick=()=>n.remove();document.body.insertBefore(n,document.body.children[1]||null);}
+      }
     }else await script('app/app.js');
   }catch(e){show('연결 확인 필요: '+e.message);}
 })();

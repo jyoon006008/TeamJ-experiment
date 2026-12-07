@@ -126,9 +126,11 @@
     return { welcome: "환영 화면", practice_intro: "연습 안내", block_intro: `${st.bi}번째 묶음 안내 (${blockName(st.block)})`, end: "종료" }[st.t] || st.t;
   }
   function exportName(S) { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `teamj_${S.pid}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`; }
+  function exportPayload(S) { const interview = get(KEYS.notes, {})[S.sid] || S.interview || null; return { ...S, interview, exported_at: iso(), survey_version: SV.version || null }; }
   function exportData(S) {
-    const interview = get(KEYS.notes, {})[S.sid] || null;
-    download(exportName(S), JSON.stringify({ ...S, interview, exported_at: iso(), survey_version: SV.version || null }, null, 1));
+    const payload = exportPayload(S);
+    download(exportName(S), JSON.stringify(payload, null, 1));
+    if (window.TEAMJ_STORE && window.TEAMJ_STORE.configured()) window.TEAMJ_STORE.upload(payload); // 팀 비공개 저장소에도 같은 내용을 올림
     const ex = get(KEYS.exported, {}); ex[S.sid] = iso(); put(KEYS.exported, ex);
   }
 
@@ -158,6 +160,6 @@
   }
 
   applyConfig();
-  window.TJ = { FIELDS, KEYS, SV, byId, iso, esc, clone, get, put, download, blockName, newSession, stepLabel, exportData, exportName, quickScore,
+  window.TJ = { FIELDS, KEYS, SV, byId, iso, esc, clone, get, put, download, blockName, newSession, stepLabel, exportData, exportPayload, exportName, quickScore,
     BASE, BASE_SIG, cfgPapersOk, ERR_N, isAIcond, errorsOf, applyConfig, applyDesign, aiMatch, ROOM };
 })();
