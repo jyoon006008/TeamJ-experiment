@@ -164,6 +164,8 @@ table.mini.arch td:last-child { text-align: right; vertical-align: middle; }
 table.mini.arch .pill { margin-bottom: 3px; }
 .row.jump { margin-top: 10px; gap: 8px; }
 .row.jump .btn .muted { font-weight: 400; }
+.row.jump .iv-go { margin-left: auto; } /* 인터뷰 버튼: 같은 줄 오른쪽 끝 */
+.iv-go .iv-arrow { margin-left: 2px; }
 .btn:disabled { opacity: .45; cursor: default; }
 #modal-text { white-space: pre-line; }
 /* 수정 탭 */

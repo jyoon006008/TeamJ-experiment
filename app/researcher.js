@@ -153,10 +153,11 @@
       const nt = get(KEYS.notes, {})[past.sid] || past.interview; // 팀 기록에서 가져온 기록은 파일에 든 메모를 보여 줌
       const memo = nt ? (SV.interview || []).filter((q) => (nt.q || {})[q.id] && (nt.q[q.id].asked || nt.q[q.id].memo)).map((q) => `<div><b>${esc(q.id)}</b>${nt.q[q.id].asked ? "" : ' <span class="muted">(안 물음)</span>'} ${esc(nt.q[q.id].memo || "")}</div>`).join("") + (nt.memo ? `<div><b>전체</b> ${esc(nt.memo)}</div>` : "") : "";
       $("prog").innerHTML = `<div class="viewing"><div><b>지난 참가자 기록 보기 · ${esc(past.pid)}</b> <span class="small">${past.order === "MA" ? "직접 → AI" : "AI → 직접"} · 시작 ${esc(new Date(past.created).toLocaleString())} · ${isEnd(past) ? "완료" : "중간에 끝남 (" + esc(stepLabel(past)) + ")"}${exported(past) ? " · JSON 받음" : ""}</span></div>
-        <button class="btn sm" id="backcur">${S ? `현재 참가자(${esc(S.pid)})로 돌아가기` : "닫기"}</button></div>
+        <span class="row" style="gap:6px"><button class="btn ghost sm" id="pastiv">${esc(past.pid)} 인터뷰 →</button><button class="btn sm" id="backcur">${S ? `현재 참가자(${esc(S.pid)})로 돌아가기` : "닫기"}</button></span></div>
         <div class="card"><h2 style="margin:0 0 6px">인터뷰 메모</h2>${memo ? `<div class="small evlog">${memo}</div>` : '<p class="small muted" style="margin:0">메모 없음</p>'}
         <p class="small muted" style="margin:8px 0 0">AI 묶음 순서: ${esc((past.orders && past.orders.ai || []).join(" → "))}</p></div>`;
       $("backcur").onclick = () => { viewSid = null; update(); window.scrollTo(0, 0); };
+      $("pastiv").onclick = () => setView("iv");
     } else {
       const pct = Math.round((S.step / (S.steps.length - 1)) * 100);
       $("prog").innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b class="now">지금: ${esc(stepLabel(S))}</b>
@@ -164,11 +165,13 @@
         <div class="pbar"><div style="width:${pct}%"></div></div>
         <div class="row jump"><button class="btn ghost sm" id="jprev" ${S.step === 0 ? "disabled" : ""}>◀ 이전 단계로${S.step > 0 ? ` <span class="muted">(${esc(stepLabel(S, S.steps[S.step - 1]))})</span>` : ""}</button>
           <button class="btn ghost sm" id="jnext" ${isEnd(S) ? "disabled" : ""}>다음 단계로${!isEnd(S) ? ` <span class="muted">(${esc(stepLabel(S, S.steps[S.step + 1]))})</span>` : ""} ▶</button>
-          <span class="small muted">참가자 화면이 바로 바뀝니다 (강제 이동)</span></div>
-        ${isEnd(S) ? `<p class="${exported(S) ? "ok" : "warn"}" style="margin:8px 0 0">${exported(S) ? "완료 · JSON 저장함. 인터뷰를 진행하세요 (위쪽 '인터뷰')." : "완료 · 위쪽 '데이터 내려받기 (JSON)'로 저장하세요. 인터뷰 메모까지 담으려면 인터뷰 뒤에 다시 내려받으세요."}</p>` : ""}</div>`;
+          <span class="small muted">참가자 화면이 바로 바뀝니다 (강제 이동)</span>
+          <button class="btn ${isEnd(S) ? "" : "ghost "}sm iv-go" id="jiv" title="${esc(S.pid)} 인터뷰 화면으로">인터뷰 <span class="iv-arrow">→</span></button></div>
+        ${isEnd(S) ? `<p class="${exported(S) ? "ok" : "warn"}" style="margin:8px 0 0">${exported(S) ? "완료 · JSON 저장함. 오른쪽 '인터뷰'를 눌러 인터뷰를 진행하세요." : "완료 · 위쪽 '데이터 내려받기 (JSON)'로 저장하세요. 인터뷰 메모까지 담으려면 인터뷰 뒤에 다시 내려받으세요."}</p>` : ""}</div>`;
       renderElapsed();
       $("jprev").onclick = () => jump(-1);
       $("jnext").onclick = () => jump(1);
+      $("jiv").onclick = () => setView("iv");
     }
     const rows = R.trials.map((t) => ({ t, q: quickScore(t) }));
     const main = rows.filter((r) => r.t.block !== "practice");
