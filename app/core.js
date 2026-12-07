@@ -130,7 +130,7 @@
   function exportData(S) {
     const payload = exportPayload(S);
     download(exportName(S), JSON.stringify(payload, null, 1));
-    if (window.TEAMJ_STORE && window.TEAMJ_STORE.configured()) window.TEAMJ_STORE.upload(payload); // 팀 비공개 저장소에도 같은 내용을 올림
+    if (window.TEAMJ_STORE && window.TEAMJ_STORE.configured()) window.TEAMJ_STORE.upload(payload); // 팀 기록(Firebase)에도 같은 내용을 보관
     const ex = get(KEYS.exported, {}); ex[S.sid] = iso(); put(KEYS.exported, ex);
   }
 

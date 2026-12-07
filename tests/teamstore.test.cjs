@@ -4,65 +4,51 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app/teamstore.js'),'utf8');
 const tick=()=>new Promise(r=>setTimeout(r,5));
-// 가짜 GitHub contents API: path -> {sha, text}
-function fakeGitHub({isPrivate=true,token='good'}={}){
-  const files=new Map(),calls=[];let n=0;
-  const res=(status,body,raw)=>({ok:status<300,status,json:async()=>body,text:async()=>raw!=null?raw:JSON.stringify(body)});
-  async function fetch(url,opt={}){
-    const u=new URL(url),m=u.pathname.match(/^\/repos\/([^/]+\/[^/]+)(?:\/contents\/(.*))?$/);calls.push({method:opt.method||'GET',path:u.pathname});
-    if(opt.headers.Authorization!=='Bearer '+token)return res(401,{message:'Bad credentials'});
-    if(!m||m[1]!=='team/data')return res(404,{message:'Not Found'});
-    const p=m[2];
-    if(p==null)return res(200,{private:isPrivate,permissions:{push:true}});
-    if((opt.method||'GET')==='PUT'){
-      const b=JSON.parse(opt.body),cur=files.get(p);
-      if(cur&&b.sha!==cur.sha)return res(409,{message:'sha mismatch'});
-      if(!cur&&b.sha)return res(422,{message:'sha given for new file'});
-      const sha='s'+(++n);files.set(p,{sha,text:Buffer.from(b.content,'base64').toString('utf8')});
-      return res(cur?200:201,{content:{sha,path:p}});
-    }
-    if(p==='sessions'){const list=[...files].filter(([k])=>k.startsWith('sessions/')).map(([k,v])=>({type:'file',name:k.split('/')[1],path:k,sha:v.sha}));return list.length?res(200,list):res(404,{message:'Not Found'});}
-    const f=files.get(p);if(!f)return res(404,{message:'Not Found'});
-    return opt.headers.Accept.includes('raw')?res(200,null,f.text):res(200,{sha:f.sha,path:p});
-  }
-  return {fetch,files,calls};
+// 가짜 Firebase: 경로 -> 값. update('', {path: value}) 만 흉내. offline이면 update가 연결될 때까지 기다린다(실제 SDK처럼)
+function fakeDb(){
+  const db=new Map(),subs=[];let online=true,waiters=[];
+  const fire=()=>subs.forEach(({p,f})=>{const out={};for(const [k,v] of db)if(k.startsWith(p+'/'))out[k.slice(p.length+1)]=v;f(Object.keys(out).length?out:null);});
+  const backend=uid=>({uid,
+    update:async(_,patch)=>{if(!online)await new Promise(r=>waiters.push(r));for(const [k,v] of Object.entries(patch))v==null?db.delete(k):db.set(k,JSON.parse(JSON.stringify(v)));fire();},
+    on:(p,f)=>{subs.push({p,f});fire();return()=>{};}});
+  return {db,backend,offline(){online=false;},online(){online=true;waiters.splice(0).forEach(r=>r());}};
 }
-function load(gh,storage=new Map()){
+function load(fake,uid,storage=new Map()){
   const localStorage={getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
-  const win={};vm.runInNewContext(source,{window:win,localStorage,fetch:gh.fetch,TextEncoder,btoa:s=>Buffer.from(s,'binary').toString('base64'),console,URL});
+  const win={TJNET:{configured:true,connect:async()=>fake.backend(uid)}};
+  vm.runInNewContext(source,{window:win,localStorage,console});
   return {store:win.TEAMJ_STORE,storage};
 }
-const rec=(sid,pid,end=true)=>({sid,pid,created:'2026-12-08T01:00:00Z',step:end?1:0,steps:[{t:'welcome'},{t:'end'}],trials:[],surveys:[],interview:{memo:'한글 메모 ✓'}});
+const rec=(sid,pid,end=true,extra={})=>({sid,pid,created:'2026-12-08T01:00:00Z',step:end?1:0,steps:[{t:'welcome'},{t:'end'}],trials:[],surveys:[],interview:{memo:'한글 메모 ✓'},...extra});
 
-test('nothing is uploaded until the repository is confirmed private',async()=>{
-  const gh=fakeGitHub({isPrivate:false});const {store}=load(gh);
-  store.setConfig('team/data','good');assert.equal(store.configured(),false);
-  await assert.rejects(store.check(),/공개/);assert.equal(store.configured(),false);
-  assert.equal(await store.upload(rec('P01_a','P01')),false);assert.equal(gh.files.size,0);
-});
-test('upload stores UTF-8 JSON and re-upload overwrites the same file',async()=>{
-  const gh=fakeGitHub();const {store}=load(gh);store.setConfig('https://github.com/team/data','good');await store.check();
+test('finished record is saved in full plus a small index entry, with no setup',async()=>{
+  const f=fakeDb();const {store}=load(f,'researcherA');
   assert.equal(await store.upload(rec('P01_a','P01')),true);
-  const f=gh.files.get('sessions/P01_a.json');assert.equal(JSON.parse(f.text).interview.memo,'한글 메모 ✓');
-  assert.equal(await store.upload({...rec('P01_a','P01'),extra:1}),true);
-  assert.equal(gh.files.size,1);assert.equal(JSON.parse(gh.files.get('sessions/P01_a.json').text).extra,1);
-  assert.ok(store.uploadedAt('P01_a'));
+  const full=f.db.get('records/P01_a');assert.equal(full.by,'researcherA');
+  assert.equal(JSON.parse(full.payload).interview.memo,'한글 메모 ✓');
+  assert.deepEqual({...f.db.get('recordIndex/P01_a'),saved_at:0},{by:'researcherA',pid:'P01',created:'2026-12-08T01:00:00Z',done:true,saved_at:0});
+  assert.ok(store.uploadedAt('P01_a'));assert.deepEqual([...store.pendingSids()],[]);
 });
-test('another computer lists completed and stopped records and fetches one',async()=>{
-  const gh=fakeGitHub();
-  const a=load(gh);a.store.setConfig('team/data','good');await a.store.check();
-  await a.store.upload(rec('P01_a','P01'));await a.store.upload(rec('P02_b','P02',false));
-  const b=load(gh);b.store.setConfig('team/data','good');await b.store.check();await b.store.refresh();
-  const list=b.store.state.list;assert.deepEqual(JSON.parse(JSON.stringify(list.map(x=>[x.pid,x.done]).sort())),[['P01',true],['P02',false]]);
-  const full=await b.store.fetchRecord(list.find(x=>x.pid==='P01').path);assert.equal(full.sid,'P01_a');
+test('another computer sees the team list, marked as not its own',async()=>{
+  const f=fakeDb();const a=load(f,'A');await a.store.upload(rec('P01_a','P01'));await a.store.upload(rec('P02_b','P02',false));
+  const b=load(f,'B');await tick();
+  const rows=JSON.parse(JSON.stringify(b.store.state.list.map(x=>[x.pid,x.done,x.mine]).sort()));
+  assert.deepEqual(rows,[['P01',true,false],['P02',false,false]]);
 });
-test('wrong token reports a readable error and nothing is written',async()=>{
-  const gh=fakeGitHub();const {store}=load(gh);store.setConfig('team/data','bad');
-  await assert.rejects(store.check(),/토큰/);assert.equal(gh.files.size,0);
+test('record saved while offline is kept as pending and resent after a reload',async()=>{
+  const f=fakeDb();f.offline();const a=load(f,'A');
+  a.store.upload(rec('P03_c','P03'));await tick();
+  assert.deepEqual([...a.store.pendingSids()],['P03_c']);assert.equal(f.db.has('records/P03_c'),false);
+  const again=load(f,'A',a.storage);assert.deepEqual([...again.store.pendingSids()],['P03_c']); // 새로고침 뒤에도 남아 있음
+  f.online();const ok=await again.store.upload(rec('P03_c','P03'));assert.equal(ok,true);await tick();
+  assert.ok(f.db.has('records/P03_c'));assert.deepEqual([...again.store.pendingSids()],[]);
 });
-test('upload made while another is in flight is sent afterwards, newest content wins',async()=>{
-  const gh=fakeGitHub();const {store}=load(gh);store.setConfig('team/data','good');await store.check();
-  const p1=store.upload({...rec('P03_c','P03'),v:1});const p2=store.upload({...rec('P03_c','P03'),v:2});
-  await p1;await p2;await tick();
-  assert.equal(JSON.parse(gh.files.get('sessions/P03_c.json').text).v,2);
+test('saves made while one is in flight are sent afterwards; the newest wins',async()=>{
+  const f=fakeDb();const {store}=load(f,'A');
+  const p1=store.upload(rec('P04_d','P04',true,{v:1}));const p2=store.upload(rec('P04_d','P04',true,{v:2}));
+  await p1;await p2;await tick();assert.equal(JSON.parse(f.db.get('records/P04_d').payload).v,2);
+});
+test('participant ids with unusual characters still make a valid key',async()=>{
+  const f=fakeDb();const {store}=load(f,'A');await store.upload(rec('P 05/가.x','P 05'));
+  assert.ok(f.db.has('records/P_05___x'));
 });

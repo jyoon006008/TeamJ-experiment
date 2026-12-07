@@ -112,6 +112,50 @@
           ".validate": false
         }
       }
+    },
+    "records": {
+      ".read": false,
+      "$sid": {
+        ".write": "auth != null && (!data.exists() || data.child('by').val() === auth.uid) && (!newData.exists() || newData.child('by').val() === auth.uid)",
+        ".validate": "$sid.matches(/^[A-Za-z0-9_-]{1,100}$/) && newData.hasChildren(['by','payload','saved_at'])",
+        "by": {
+          ".validate": "newData.isString()"
+        },
+        "payload": {
+          ".validate": "newData.isString() && newData.val().length < 3000000"
+        },
+        "saved_at": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "recordIndex": {
+      ".read": "auth != null",
+      "$sid": {
+        ".write": "auth != null && (!data.exists() || data.child('by').val() === auth.uid) && (!newData.exists() || newData.child('by').val() === auth.uid)",
+        ".validate": "$sid.matches(/^[A-Za-z0-9_-]{1,100}$/) && newData.hasChildren(['by','pid','created','done','saved_at'])",
+        "by": {
+          ".validate": "newData.isString()"
+        },
+        "pid": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "created": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "done": {
+          ".validate": "newData.isBoolean()"
+        },
+        "saved_at": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }
