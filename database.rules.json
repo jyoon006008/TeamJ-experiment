@@ -12,7 +12,7 @@
         },
         "participant": {
           ".read": "auth != null",
-          ".write": "auth != null && root.child('rooms').child($room).child('owner').exists() && newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid)",
+          ".write": "(auth != null && root.child('rooms').child($room).child('owner').val() === auth.uid && !root.child('rooms').child($room).child('start').exists() && !newData.exists()) || (auth != null && root.child('rooms').child($room).child('owner').exists() && newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid) && (!root.child('rooms').child($room).child('device').exists() || root.child('rooms').child($room).child('device').val() === auth.uid))",
           ".validate": "newData.isString()"
         },
         "start": {
@@ -59,7 +59,7 @@
         },
         "ping": {
           ".read": "auth != null && (root.child('rooms').child($room).child('owner').val() === auth.uid || root.child('rooms').child($room).child('participant').val() === auth.uid)",
-          ".write": "auth != null && root.child('rooms').child($room).child('participant').val() === auth.uid",
+          ".write": "(auth != null && root.child('rooms').child($room).child('participant').val() === auth.uid) || (auth != null && root.child('rooms').child($room).child('owner').val() === auth.uid && !root.child('rooms').child($room).child('start').exists() && !newData.exists())",
           ".validate": "newData.hasChildren(['sid','payload'])",
           "sid": {
             ".validate": "newData.isString()"
@@ -70,6 +70,43 @@
           "$other": {
             ".validate": false
           }
+        },
+        "$other": {
+          ".validate": false
+        },
+        "device": {
+          ".read": "auth != null",
+          ".write": "auth != null && root.child('rooms').child($room).child('owner').val() === auth.uid && !root.child('rooms').child($room).child('start').exists() && (!newData.exists() || !data.exists() || newData.val() === data.val())",
+          ".validate": "newData.isString()"
+        }
+      }
+    },
+    "waiting": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['label','updated'])",
+        "label": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "updated": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "bindings": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid && root.child('rooms').child(newData.child('room').val()).child('owner').val() === auth.uid && root.child('rooms').child(newData.child('room').val()).child('device').val() === $uid && !root.child('rooms').child(newData.child('room').val()).child('start').exists() && root.child('waiting').child($uid).exists()) || (data.child('owner').val() === auth.uid && !root.child('rooms').child(data.child('room').val()).child('start').exists() && (!newData.exists() || (newData.child('owner').val() === data.child('owner').val() && newData.child('room').val() === data.child('room').val()))))",
+        ".validate": "newData.hasChildren(['owner','room'])",
+        "owner": {
+          ".validate": "newData.isString()"
+        },
+        "room": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{20}$/)"
         },
         "$other": {
           ".validate": false

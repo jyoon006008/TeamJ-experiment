@@ -12,7 +12,8 @@ async function identity(){
  if(!r.ok)throw Error('Anonymous auth failed: '+r.status+' '+await r.text());return r.json();
 }
 async function req(user,path,method='GET',value){
- const url=cfg.databaseURL+'/rooms/'+room+'/'+path+'.json'+(user?'?auth='+encodeURIComponent(user.idToken):'');
+ const target=path.startsWith('/')?path.slice(1):'rooms/'+room+'/'+path;
+ const url=cfg.databaseURL+'/'+target+'.json'+(user?'?auth='+encodeURIComponent(user.idToken):'');
  const r=await fetch(url,{method,headers:{'content-type':'application/json'},...(method==='GET'?{}:{body:JSON.stringify(value)})});
  const data=await r.json();return {status:r.status,data};
 }
@@ -25,9 +26,18 @@ const env=(sid,v)=>({sid,payload:JSON.stringify({sid,...v})});
  try{
   ok(await req(owner,'owner','PUT',owner.localId));
   denied(await req(outsider,'owner','PUT',outsider.localId));
+  const devicePath='/waiting/'+participant.localId,bindingPath='/bindings/'+participant.localId;
+  denied(await req(outsider,devicePath,'PUT',{label:'TEST',updated:Date.now()}));
+  ok(await req(participant,devicePath,'PUT',{label:'TEST_DEVICE',updated:Date.now()}));
+  ok(await req(owner,'device','PUT',participant.localId));
+  ok(await req(owner,bindingPath,'PUT',{owner:owner.localId,room}));
+  denied(await req(outsider,bindingPath,'PUT',{owner:outsider.localId,room}));
+  denied(await req(outsider,'participant','PUT',outsider.localId));
   ok(await req(participant,'participant','PUT',participant.localId));
   denied(await req(outsider,'participant','PUT',outsider.localId));
   ok(await req(owner,'start','PUT',env('qa-session',{pid:'TEST_RULES'})));
+  denied(await req(owner,bindingPath,'DELETE'));
+  denied(await req(owner,'participant','DELETE'));
   ok(await req(participant,'start'));
   denied(await req(null,'start'));denied(await req(outsider,'start'));
   denied(await req(participant,'start','PUT',env('bad',{})));
@@ -39,9 +49,18 @@ const env=(sid,v)=>({sid,payload:JSON.stringify({sid,...v})});
   denied(await req(participant,'session','PUT',env('old-session',{})));
   ok(await req(owner,'','PATCH',{start:null,session:null,cmd:null}));
   denied(await req(participant,'session','PUT',env('qa-session',{})));
+  const bindingAfterReset=await req(owner,bindingPath);ok(bindingAfterReset);assert.equal(bindingAfterReset.data.room,room);
+  ok(await req(owner,'start','PUT',env('second-session',{pid:'TEST_SECOND'})));
+  denied(await req(participant,'session','PUT',env('qa-session',{old:true})));
+  ok(await req(participant,'session','PUT',env('second-session',{fresh:true})));
+  ok(await req(owner,'','PATCH',{start:null,session:null,cmd:null}));
+  ok(await req(owner,'/','PATCH',{['bindings/'+participant.localId]:null,['rooms/'+room+'/participant']:null,['rooms/'+room+'/device']:null,['rooms/'+room+'/ping']:null}));
+  ok(await req(participant,devicePath,'DELETE'));
   console.log(JSON.stringify({passed:checks,description:'live Firebase role permissions, relay, stale-session rejection and reset'}));
  }finally{
   await req(owner,'','PATCH',{start:null,session:null,cmd:null});
+  await req(owner,'/bindings/'+participant.localId,'DELETE');
+  await req(participant,'/waiting/'+participant.localId,'DELETE');
   // Remove only identities created by this test. Empty room identity metadata remains.
   await Promise.all([owner,participant,outsider].map(u=>fetch('https://identitytoolkit.googleapis.com/v1/accounts:delete?key='+cfg.apiKey,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken:u.idToken})})));
  }

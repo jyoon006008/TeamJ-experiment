@@ -10,7 +10,7 @@ function harness(role='participant',storage=new Map()){
   let online, held=null; const writes=[], db=new Map();
   db.set(`rooms/${room}/owner`,'owner');
   const be={uid:role==='researcher'?'owner':'participant',
-    claim:async(p,v)=>db.get(p)||v,get:async p=>db.get(p)||null,
+    claim:async(p,v)=>{if(!db.get(p))db.set(p,v);return db.get(p);},get:async p=>db.get(p)||null,
     set:async(p,v)=>{writes.push({p,v}); if(held)await held; db.set(p,v);},
     update:async(p,v)=>{writes.push({p,v});},on(){},onDisconnectRemove:async()=>{},
     connected:f=>{online=f;f(true);}};
@@ -49,4 +49,22 @@ test('researcher start atomically clears stale session and command; offline comm
 test('room identifiers have 100 bits of randomness and old short codes are rejected',()=>{
   const h=harness();const ids=new Set(Array.from({length:200},()=>h.net.newRoom()));assert.equal(ids.size,200);
   assert.ok([...ids].every(s=>s.length===20&&h.net.valid(s)));assert.equal(h.net.valid('ABC123'),false);
+});
+test('pair reserves one computer and records the owning researcher',async()=>{
+  const h=harness('researcher');await h.net.init();await h.net.pair('device-one');
+  assert.equal(h.db.get(`rooms/${room}/device`),'device-one');
+  assert.equal(h.db.get('bindings/device-one').owner,'owner');
+  assert.equal(h.db.get('bindings/device-one').room,room);
+  await assert.rejects(h.net.pair('device-two'),/이미 다른/);
+});
+test('occupied computer cannot be stolen and failed reservation is released',async()=>{
+  const h=harness('researcher');await h.net.init();h.db.set('bindings/device-one',{owner:'other-researcher',room:'other'});
+  await assert.rejects(h.net.pair('device-one'),/다른 연구자/);
+  assert.equal(h.db.get(`rooms/${room}/device`),null);
+  assert.equal(h.db.get('bindings/device-one').owner,'other-researcher');
+});
+test('reset keeps device pairing; unpair is blocked while a session is active',async()=>{
+  const h=harness('researcher');await h.net.init();await h.net.pair('device-one');await h.net.reset();
+  assert.equal(h.db.get(`rooms/${room}/device`),'device-one');assert.ok(h.db.get('bindings/device-one'));
+  h.db.set(`rooms/${room}/start`,{sid:'active'});await assert.rejects(h.net.unpair(),/현재 기록/);
 });

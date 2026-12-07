@@ -14,6 +14,7 @@
   const NET = window.TJNET && window.TJNET.on ? window.TJNET : null; // 다른 컴퓨터의 참가자 화면과 방 코드로 연결된 경우
   let lastPing = null, lastPingAt = 0, pendingJump = null;
   let netRestored = !NET;
+  let devices = {}, deviceUid = null, pairing = false;
   const FNAME = Object.fromEntries(FIELDS.map(([k, ko]) => [k, ko]));
   const COND = { manual: "M", A0: "A0", A3: "A3", A5: "A5", practice_manual: "연습", practice_ai: "연습 AI" };
 
@@ -69,11 +70,11 @@
       catch (e) { await modal("방 초기화가 완료되지 않았습니다: " + e.message, "확인", "닫기"); return; }
     }
     S = null; put(KEYS.session, null);
-    if (NET) { location.href = NET.url("researcher.html", NET.newRoom()); return; }
     setView("ctrl"); update();
+    renderNet();
     const el = $("pid"); if (el) el.focus();
   };
-  $("openp").onclick = () => window.open(NET ? NET.url("experiment.html", NET.room) : "experiment.html", "teamj_participant");
+  $("openp").onclick = () => window.open(NET ? "experiment.html" : "experiment.html?local=1", "teamj_participant");
 
   // ---------- 관제: 왼쪽
   function renderCtrl() {
@@ -88,6 +89,7 @@
       pidEl.oninput = () => { const n = parseInt((pidEl.value.match(/\d+/) || [""])[0], 10); if (n) orderEl.value = n % 2 ? "MA" : "AM"; };
       $("start").onclick = async () => {
         if (!netRestored) { await modal("기존 원격 기록을 확인 중입니다. 연결 상태를 확인해 주세요.", "확인", "닫기"); return; }
+        if (NET && (!deviceUid || !lastPing || Date.now()-lastPingAt>6000)) { await modal("먼저 대기 중인 참가자 컴퓨터를 연결하고, 화면 연결됨 표시를 확인해 주세요.", "확인", "닫기"); return; }
         const pid = pidEl.value.trim();
         if (!pid) { pidEl.focus(); return; }
         const used = Object.values(get(KEYS.archive, {})).some((s) => s.pid === pid);
@@ -393,7 +395,7 @@
   function update() {
     if ((S ? S.sid : null) !== shownSid) { shownSid = S ? S.sid : null; renderCtrl(); }
     if (S && isEnd(S)) archive(S); // 끝나면 브라우저에 백업만 (JSON 내려받기는 버튼으로)
-    renderTower(); renderBody(); renderArchive(); renderConn();
+    renderTower(); renderBody(); renderArchive(); renderConn(); renderNet();
     if (view === "iv") renderInterview(false);
     if (view === "ed" && window.TEAMJ_ED) window.TEAMJ_ED.lock();
   }
@@ -408,33 +410,38 @@
     const T = window.TJNET;
     if (!NET) {
       el.innerHTML = `<div class="card net-card"><h2>참가자 화면 연결</h2><p class="small muted" style="margin:0 0 8px">지금은 <b>같은 컴퓨터</b>의 창 두 개로 연결됩니다.</p>
-        <button class="btn ghost sm" id="mkroom">다른 컴퓨터와 연결 (방 만들기)</button>
+        <button class="btn ghost sm" id="mkroom">원격 연결로 전환</button>
         ${T && T.configured ? "" : `<p class="small muted" style="margin:8px 0 0">Firebase 설정이 필요합니다 — 원격_연결_설정.md</p>`}</div>`;
       $("mkroom").onclick = async () => {
         if (!T || !T.configured) { await modal("다른 컴퓨터와 연결하려면 먼저 Firebase 설정이 필요합니다. 폴더의 '원격_연결_설정.md'를 따라 app/firebase-config.js를 채워 주세요.", "확인", "닫기"); return; }
         if (S && !isEnd(S) && !(await modal("진행 중인 참가자가 있습니다. 방을 만들면 이 페이지를 새로 엽니다(진행 중 기록은 보관된 기록에 남음). 계속할까요?", "방 만들기"))) return;
         if (S) archive(S);
-        location.href = T.url("researcher.html", T.newRoom());
+        location.href = T.url("researcher.html", null);
       };
       return;
     }
-    const link = NET.url("experiment.html", NET.room);
-    el.innerHTML = `<div class="card net-card"><h2>다른 컴퓨터 연결</h2>
-      <div class="row" style="align-items:baseline"><span class="small muted">방 코드</span> <span class="code">${esc(NET.room)}</span></div>
-      <p class="small" style="margin:8px 0 4px">참가자 컴퓨터에서 이 주소를 여세요 (또는 대기 화면 아래 '다른 컴퓨터의 연구자 화면과 연결'에 방 코드 입력):</p>
-      <input class="url" id="plink" readonly value="${esc(link)}">
-      <div class="row" style="margin-top:6px"><button class="btn ghost sm" id="cplink">주소 복사</button><button class="btn ghost sm" id="leave">방 나가기 (같은 컴퓨터 연결로)</button></div>
-      ${NET.state.error ? `<p class="small" style="color:#b42318;margin:8px 0 0">${esc(NET.state.error)}</p>` : ""}</div>`;
-    $("plink").onclick = () => $("plink").select();
-    $("cplink").onclick = () => { $("plink").select(); (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).catch(() => document.execCommand("copy")); $("cplink").textContent = "복사됨 ✓"; };
-    $("leave").onclick = async () => {
-      if (S && !isEnd(S) && !(await modal("진행 중인 참가자가 있습니다. 방을 나가면 참가자 화면과의 연결이 끊깁니다(지금까지 기록은 보관된 기록에 남음). 나갈까요?", "나가기"))) return;
-      if (S) archive(S);
-      location.href = window.TJNET.url("researcher.html", null);
+    const available = Object.entries(devices).filter(([uid,d])=>Date.now()-d.updated<45000);
+    el.innerHTML = `<div class="card net-card"><h2>참가자 컴퓨터 연결</h2>
+      ${deviceUid ? `<p><b>${esc(NET.deviceLabel(deviceUid))}</b>에 연결되어 있습니다.</p><p class="small muted">다음 참가자도 이 컴퓨터에서 이어서 진행합니다. 참가자 번호는 아래에서 연구자가 입력하세요.</p><button class="btn ghost sm" id="disconnect-device" ${S?'disabled':''}>컴퓨터 연결 해제</button>` : `<p class="small muted">참가자 컴퓨터에서 고정된 참가자 페이지를 열어 두세요. 화면에 표시된 이름을 아래에서 선택하면 됩니다.</p><div id="device-list">${available.length?available.map(([uid,d])=>`<div class="row" style="justify-content:space-between;margin:8px 0"><b>${esc(d.label)}</b><button class="btn sm" data-device="${esc(uid)}" ${pairing?'disabled':''}>이 컴퓨터 연결</button></div>`).join(''):'<p>대기 중인 참가자 컴퓨터가 없습니다.</p>'}</div>`}
+      <p class="small muted">링크 전달·방 코드·참가자 측 번호 입력은 필요 없습니다.</p>
+      ${NET.state.error?`<p class="warn">${esc(NET.state.error)}</p>`:''}</div>`;
+    el.querySelectorAll('[data-device]').forEach(button=>button.onclick=async()=>{
+      pairing=true;renderNet();
+      try{await NET.pair(button.dataset.device);}
+      catch(e){await modal('컴퓨터를 연결하지 못했습니다: '+e.message,'확인','닫기');}
+      finally{pairing=false;renderNet();}
+    });
+    const disconnect=$('disconnect-device');
+    if(disconnect)disconnect.onclick=async()=>{
+      try{await NET.unpair();lastPing=null;renderConn();}
+      catch(e){await modal(e.message,'확인','닫기');}
     };
   }
+
   if (NET) {
     NET.onState(() => { renderNet(); renderConn(); });
+    NET.listDevices(d=>{devices=d;renderNet();});
+    NET.watchDevice(uid=>{deviceUid=uid;renderNet();});
     NET.watch("ping", (p) => { lastPing = p; if (p) lastPingAt = Date.now(); renderConn(); });
     (async () => {
       try {
@@ -456,6 +463,7 @@
   }
   renderNet();
   setInterval(tick, 1000);
+  if(NET)setInterval(renderNet,10000);
   update();
   window.TEAMJ_R = { get state() { return S; }, get busy() { return !!(S && !isEnd(S)); }, refresh() { shownSid = undefined; ivSid = undefined; update(); } };
 })();

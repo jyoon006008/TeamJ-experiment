@@ -10,7 +10,7 @@
   const SDK='https://www.gstatic.com/firebasejs/10.12.2/';
   const state={online:false,ever:false,ready:false,error:null,pending:false,savedAt:null};
   const listeners=[];
-  let be,ready,flight=false,approvedSid=null;
+  let be,ready,backendPromise,flight=false,approvedSid=null;
   const outboxKey='teamj_outbox_v2@'+room+'_'+role;
   const full=p=>'rooms/'+room+'/'+p;
   const enc=v=>v==null?null:{sid:v.sid||'',payload:JSON.stringify(v)};
@@ -32,20 +32,24 @@
     if(!auth.currentUser)await auth.signInAnonymously();
     const db=app.database();
     return {
-      uid:auth.currentUser.uid,set:(p,v)=>db.ref(p).set(v),update:(p,v)=>db.ref(p).update(v),
+      uid:auth.currentUser.uid,set:(p,v)=>db.ref(p).set(v),update:(p,v)=>(p?db.ref(p):db.ref()).update(v),
       get:p=>db.ref(p).get().then(s=>s.val()),
       claim:(p,v)=>db.ref(p).transaction(old=>old||v).then(r=>r.snapshot.val()),
-      on:(p,f,error)=>db.ref(p).on('value',s=>f(s.val()),error),
+      on:(p,f,error)=>{const ref=db.ref(p),cb=s=>f(s.val());ref.on('value',cb,error);return()=>ref.off('value',cb);},
       connected:f=>db.ref('.info/connected').on('value',s=>f(!!s.val())),
       onDisconnectRemove:p=>db.ref(p).onDisconnect().remove()
     };
+  }
+  function connect(){
+    if(!backendPromise)backendPromise=(window.TEAMJ_NET_BACKEND?window.TEAMJ_NET_BACKEND():firebaseBackend()).then(b=>(be=b));
+    return backendPromise;
   }
   async function init(){
     if(!room)return false;if(ready)return ready;
     ready=(async()=>{
       if(!valid(room))throw new Error('새 버전의 방 링크로 접속해 주세요. 기존 6자리 방은 사용할 수 없습니다.');
       if(!configured)throw new Error('Firebase 프로젝트 설정이 필요합니다.');
-      be=await(window.TEAMJ_NET_BACKEND?window.TEAMJ_NET_BACKEND():firebaseBackend());
+      be=await connect();
       if(role==='researcher'){
         const owner=await be.claim(full('owner'),be.uid);
         if(owner!==be.uid)throw new Error('이 방을 만든 연구자 브라우저에서 열어 주세요. 다른 연구자는 새 방을 만드세요.');
@@ -86,7 +90,31 @@
     try{await be.update(full(''),values);state.error=null;emit();}catch(e){fail(e);throw e;}
   }
   window.TJNET={
-    room,role,configured,valid,norm,state,on:!!room,init,
+    room,role,configured,valid,norm,state,on:!!room,init,connect,
+    deviceLabel(uid){return '화면 '+uid.slice(-6).toUpperCase();},
+    async listDevices(f){if(await init())return be.on('waiting',v=>f(v||{}),fail);},
+    async watchDevice(f){if(await init())return be.on(full('participant'),v=>f(v||null),fail);},
+    async pair(uid){
+      if(!await init()||!state.online)throw new Error('연결 상태를 확인해 주세요.');
+      if(await be.get(full('start')))throw new Error('현재 참가자를 마친 뒤 컴퓨터를 변경하세요.');
+      if(await be.get(full('participant')))throw new Error('기존 컴퓨터의 연결을 먼저 해제하세요.');
+      const reserved=await be.claim(full('device'),uid);
+      if(reserved!==uid)throw new Error('이미 다른 컴퓨터에 연결 중입니다.');
+      try{
+        const claimed=await be.claim('bindings/'+uid,{owner:be.uid,room});
+        if(!claimed||claimed.owner!==be.uid||claimed.room!==room)throw new Error('다른 연구자가 먼저 연결한 컴퓨터입니다.');
+      }catch(e){await be.set(full('device'),null);throw e;}
+      return true;
+    },
+    async unpair(){
+      if(!await init()||!state.online)throw new Error('연결 상태를 확인해 주세요.');
+      if(await be.get(full('start')))throw new Error('먼저 다음 참가자를 눌러 현재 기록을 마쳐 주세요.');
+      const uid=await be.get(full('participant'))||await be.get(full('device'));if(!uid)return;
+      const binding=await be.get('bindings/'+uid);
+      const patch={[full('participant')]:null,[full('ping')]:null,[full('device')]:null};
+      if(binding&&binding.owner===be.uid&&binding.room===room)patch['bindings/'+uid]=null;
+      await be.update('',patch);
+    },
     newRoom(){const a=new Uint8Array(20);crypto.getRandomValues(a);return[...a].map(n=>ALPHA[n%ALPHA.length]).join('');},
     onState(f){listeners.push(f);f(state);},
     queueSession,

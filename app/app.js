@@ -104,15 +104,9 @@
   function waiting() {
     window.onresize = null;
     let foot = "";
-    if (NET) foot = `<p class="netline">방 ${esc(NET.room)} · ${NET.state.error ? "연결 안 됨: " + esc(NET.state.error) : NET.state.online ? "연결됨" : "연결 중…"}</p>`;
-    else if (window.TJNET && window.TJNET.configured) foot = `<p class="netline"><a href="#" id="joinroom">다른 컴퓨터의 연구자 화면과 연결</a></p>`;
+    if (NET) foot = `<p class="netline">연구자 화면과 ${NET.state.error ? "연결 안 됨: " + esc(NET.state.error) : NET.state.online ? "연결됨" : "연결 중…"}</p>`;
     app.innerHTML = `<div class="page center"><h1>잠시 기다려 주세요</h1><p class="muted">연구자가 곧 시작합니다.</p>${foot}</div>`;
-    const j = document.getElementById("joinroom");
-    if (j) j.onclick = (e) => {
-      e.preventDefault();
-      const code = window.TJNET.norm(prompt("연구자에게 받은 방 코드 20자를 넣으세요. 링크로 접속하면 입력할 필요가 없습니다.") || "");
-      if (code) { if (window.TJNET.valid(code)) location.href = window.TJNET.url("experiment.html", code); else alert("방 코드는 영문·숫자 20자입니다."); }
-    };
+
   }
 
   function render() {
