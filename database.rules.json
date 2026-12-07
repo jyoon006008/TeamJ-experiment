@@ -114,7 +114,7 @@
       }
     },
     "records": {
-      ".read": false,
+      ".read": "auth != null",
       "$sid": {
         ".write": "auth != null && (!data.exists() || data.child('by').val() === auth.uid) && (!newData.exists() || newData.child('by').val() === auth.uid)",
         ".validate": "$sid.matches(/^[A-Za-z0-9_-]{1,100}$/) && newData.hasChildren(['by','payload','saved_at'])",
@@ -122,7 +122,7 @@
           ".validate": "newData.isString()"
         },
         "payload": {
-          ".validate": "newData.isString() && newData.val().length < 3000000"
+          ".validate": "newData.isString() && newData.val().beginsWith('E1.') && newData.val().length < 3000000"
         },
         "saved_at": {
           ".validate": "newData.isNumber()"

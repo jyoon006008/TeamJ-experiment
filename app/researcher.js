@@ -5,7 +5,7 @@
  */
 (function () {
   "use strict";
-  const { FIELDS, KEYS, SV, iso, esc, get, put, blockName, newSession, stepLabel, exportData, exportPayload, quickScore } = window.TJ;
+  const { FIELDS, KEYS, SV, iso, esc, get, put, download, blockName, newSession, stepLabel, exportData, exportPayload, quickScore } = window.TJ;
   const STORE = window.TEAMJ_STORE || null; // 팀 기록 자동 보관 (teamstore.js)
   const autoSent = new Set();
   const teamUpload = (s) => { if (STORE && STORE.configured() && s) STORE.upload(exportPayload(s)); }; // 팀 Firebase에 자동 보관
@@ -129,7 +129,7 @@
     $("arch").innerHTML = `<div class="card"><h2>이 브라우저에 보관된 기록</h2><table class="mini arch">${list.map((s) => {
       const st = isEnd(s) ? `<span class="pill done">완료</span>` : `<span class="pill live">진행중</span><div class="small muted">${esc(stepLabel(s))}</div>`;
       const sel = viewSid ? s.sid === viewSid : S && s.sid === S.sid;
-      return `<tr class="pick${sel ? " sel" : ""}" data-view="${esc(s.sid)}" title="눌러서 이 참가자 기록 보기"><td><b>${esc(s.pid)}</b>${S && s.sid === S.sid ? '<div class="small muted">현재</div>' : ""}</td><td class="small">${day(s.created)}<div>${hm(s.created)}</div></td><td>${st}</td><td><button class="btn ghost sm" data-sid="${esc(s.sid)}">JSON</button></td></tr>`;
+      return `<tr class="pick${sel ? " sel" : ""}" data-view="${esc(s.sid)}" title="눌러서 이 참가자 기록 보기"><td><b>${esc(s.pid)}</b>${S && s.sid === S.sid ? '<div class="small muted">현재</div>' : STORE && STORE.isForeign(s.sid) ? '<div class="small muted">팀 기록에서 엶</div>' : ""}</td><td class="small">${day(s.created)}<div>${hm(s.created)}</div></td><td>${st}</td><td><button class="btn ghost sm" data-sid="${esc(s.sid)}">JSON</button></td></tr>`;
     }).join("")}</table><p class="small muted">줄을 누르면 그 참가자의 기록이 오른쪽에 보입니다. 백업용이며, 실험 데이터는 각 참가자가 끝날 때 내려받은 JSON 파일을 쓰세요.</p></div>`;
     $("arch").querySelectorAll("button[data-sid]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); exportData(a[b.dataset.sid]); update(); }));
     $("arch").querySelectorAll("tr[data-view]").forEach((tr) => (tr.onclick = () => {
@@ -280,7 +280,7 @@
   const notesAll = () => get(KEYS.notes, {});
   function myNotes() {
     const all = notesAll();
-    return all[IV().sid] || { pid: IV().pid, timer_start: null, timer_end: null, q: {}, debrief_read: false, memo: "" };
+    return all[IV().sid] || (IV().interview ? JSON.parse(JSON.stringify(IV().interview)) : null) || { pid: IV().pid, timer_start: null, timer_end: null, q: {}, debrief_read: false, memo: "" };
   }
   function saveNotes(n) { const all = notesAll(); n.updated = iso(); all[IV().sid] = n; put(KEYS.notes, all); }
   function renderInterview(force) {
@@ -424,10 +424,59 @@
       ${busyOther ? `<p class="small muted">지난 기록 ${busyOther}개 보관 중…</p>` : ""}
       ${failed.length ? `<p class="small warn">보관하지 못한 기록 ${failed.length}개 · 인터넷 연결을 확인하고 <button class="btn ghost sm" id="ts-retry-all">다시 보관</button></p>` : ""}
       ${st.listError ? `<p class="small warn">목록을 불러오지 못했습니다: ${esc(st.listError)}</p>` : ""}
-      ${list.length ? `<table class="mini arch">${list.map((m) => `<tr><td><b>${esc(m.pid)}</b>${m.mine ? '<div class="small muted">이 브라우저</div>' : ""}</td><td class="small">${day(m.created)}</td><td>${m.done ? '<span class="pill done">완료</span>' : '<span class="pill live">중단</span>'}</td></tr>`).join("")}</table>` : `<p class="small muted">${st.loading ? "불러오는 중…" : "아직 보관된 기록이 없습니다."}</p>`}
-      <p class="small muted">모든 연구자 컴퓨터의 기록이 여기 모입니다. 기록 내용은 Firebase 콘솔의 records에서 내보냅니다(원격_연결_설정.md '팀 기록').</p></div>`;
+      ${list.length ? `<table class="mini arch">${list.map((m) => `<tr class="pick${opening === m.key ? " sel" : ""}" data-team="${esc(m.key)}" title="눌러서 이 참가자 기록 보기${STORE.unlocked() ? "" : " (처음 한 번 비밀번호)"}"><td><b>${esc(m.pid)}</b>${m.mine ? '<div class="small muted">이 브라우저</div>' : ""}</td><td class="small">${day(m.created)}</td><td>${m.done ? '<span class="pill done">완료</span>' : '<span class="pill live">중단</span>'}</td></tr>`).join("")}</table>` : `<p class="small muted">${st.loading ? "불러오는 중…" : "아직 보관된 기록이 없습니다."}</p>`}
+      <p class="small muted">모든 연구자 컴퓨터의 기록이 여기 모입니다. 줄을 누르면 오른쪽에 기록이 보입니다.</p>
+      <p class="small" style="margin:6px 0 0">${STORE.unlocked() ? `🔓 이 컴퓨터에서 열림 · ${list.length ? '<button class="btn ghost sm" id="ts-all">전체 내려받기 (JSON)</button> ' : ""}<button class="btn ghost sm" id="ts-lock">이 컴퓨터 잠그기</button>` : "🔒 잠김 · 처음 한 번 비밀번호를 넣으면 이 컴퓨터는 기억합니다"}</p></div>`;
+    el.querySelectorAll("tr[data-team]").forEach((tr) => (tr.onclick = () => openTeam(list.find((m) => m.key === tr.dataset.team))));
+    if ($("ts-lock")) $("ts-lock").onclick = async () => { if (await modal("이 컴퓨터가 기억한 팀 기록 비밀번호를 지웁니다. 다시 열려면 비밀번호를 넣어야 합니다. (이미 열어 본 기록은 '이 브라우저에 보관된 기록'에 남습니다.)", "잠그기")) STORE.lock(); };
+    if ($("ts-all")) $("ts-all").onclick = downloadTeam;
     if ($("ts-retry")) $("ts-retry").onclick = () => teamUpload(S);
     if ($("ts-retry-all")) $("ts-retry-all").onclick = () => failed.forEach((sid) => { const s = get(KEYS.archive, {})[sid]; if (s) teamUpload(s); });
+  }
+  let opening = null;
+  const teamKey = (sid) => String(sid).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100);
+  function askPassword() { // 비밀번호 팝업. 맞으면 true, 취소하면 false
+    return new Promise((res) => {
+      const m = $("pwmodal"), inp = $("pw-in"), err = $("pw-err"), yes = $("pw-yes");
+      inp.value = ""; err.textContent = ""; m.classList.remove("hidden"); setTimeout(() => inp.focus(), 0);
+      const done = (v) => { m.classList.add("hidden"); document.removeEventListener("keydown", onKey); res(v); };
+      const tryIt = async () => {
+        if (!inp.value) { err.textContent = "비밀번호를 넣어 주세요."; return; }
+        yes.disabled = true; err.textContent = "확인 중…";
+        const ok = await STORE.unlock(inp.value).catch(() => false);
+        yes.disabled = false;
+        if (ok) done(true); else { err.textContent = "비밀번호가 맞지 않습니다."; inp.select(); }
+      };
+      const onKey = (e) => { if (e.key === "Escape") done(false); else if (e.key === "Enter" && !yes.disabled) tryIt(); };
+      document.addEventListener("keydown", onKey);
+      yes.onclick = tryIt; $("pw-no").onclick = () => done(false);
+      m.onclick = (e) => { if (e.target === m) done(false); };
+    });
+  }
+  async function openTeam(m) { // 팀 기록 한 줄 → 오른쪽에 그 참가자 기록
+    if (!m || opening) return;
+    const all = get(KEYS.archive, {}); if (S) all[S.sid] = S;
+    let s = m.mine ? Object.values(all).find((x) => teamKey(x.sid) === m.key) : null; // 이 브라우저 것은 여기 있는 최신본
+    if (!s) {
+      if (!STORE.unlocked() && !(await askPassword())) return;
+      opening = m.key; renderTeam();
+      try { s = await STORE.fetchRecord(m.key); }
+      catch (e) { opening = null; renderTeam(); await modal("기록을 열지 못했습니다: " + e.message, "확인", "닫기"); return; }
+      opening = null;
+      const mine = all[s.sid]; if (!mine || STORE.isForeign(s.sid)) archive(s); // 받아 온 기록은 이 브라우저 목록에도 둔다
+    }
+    viewSid = S && s.sid === S.sid ? null : s.sid;
+    if (view !== "ctrl") setView("ctrl");
+    shownSid = undefined; ivSid = undefined; update(); window.scrollTo(0, 0);
+  }
+  async function downloadTeam() {
+    const list = STORE.state.list || [], out = {}, bad = [];
+    const b = $("ts-all"); if (b) { b.disabled = true; b.textContent = "내려받는 중…"; }
+    for (const m of list) { try { const s = await STORE.fetchRecord(m.key); out[s.sid] = s; } catch (e) { bad.push(m.pid + ": " + e.message); } }
+    const d = new Date(), z = (n) => String(n).padStart(2, "0");
+    download(`teamj_team_records_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.json`, JSON.stringify(out, null, 1));
+    renderTeam();
+    if (bad.length) await modal(`${Object.keys(out).length}명은 내려받았고, ${bad.length}명은 열지 못했습니다: ${bad.join(" / ")}`, "확인", "닫기");
   }
   if (STORE && STORE.configured()) { // 지난번에 보관을 못 끝낸 기록이 있으면 다시 보냄
     STORE.onChange(renderTeam);

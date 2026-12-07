@@ -62,12 +62,13 @@ const env=(sid,v)=>({sid,payload:JSON.stringify({sid,...v})});
   ok(await req(owner,'device','PUT',participant.localId));ok(await req(owner,bindingPath,'PUT',{owner:owner.localId,room}));
   ok(await req(owner,'/','PATCH',unbind));
   ok(await req(participant,devicePath,'DELETE'));
-  // team records: anyone signed in may file a record under their own id; nobody can read full records from the site; the small index is readable
+  // team records: anyone signed in may file a sealed (encrypted) record under their own id; signed-in readers get only ciphertext; the small index is readable
   const recPath='/records/'+room+'_qa',idxPath='/recordIndex/'+room+'_qa';
-  const recVal=u=>({by:u.localId,payload:JSON.stringify({sid:'qa',pid:'TEST_RULES'}),saved_at:Date.now()});
+  const recVal=u=>({by:u.localId,payload:'E1.AAAA.BBBB.CCCC',saved_at:Date.now()});
   const idxVal=u=>({by:u.localId,pid:'TEST_RULES',created:'2026-12-08T00:00:00Z',done:true,saved_at:Date.now()});
   ok(await req(owner,recPath,'PUT',recVal(owner)));ok(await req(owner,idxPath,'PUT',idxVal(owner)));
-  denied(await req(owner,recPath));denied(await req(outsider,recPath));denied(await req(null,recPath));
+  ok(await req(owner,recPath));ok(await req(outsider,recPath));denied(await req(null,recPath));
+  denied(await req(owner,recPath,'PUT',{...recVal(owner),payload:JSON.stringify({sid:'qa',pid:'TEST_RULES'})})); // plain (unsealed) records are refused
   ok(await req(outsider,idxPath));denied(await req(null,idxPath));
   denied(await req(outsider,recPath,'PUT',recVal(outsider)));denied(await req(outsider,recPath,'DELETE'));denied(await req(outsider,idxPath,'DELETE'));
   denied(await req(outsider,'/records/'+room+'_spoof','PUT',recVal(owner)));

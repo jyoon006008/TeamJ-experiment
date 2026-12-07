@@ -47,12 +47,14 @@
 <main id="v-ed" class="ed-main hidden"></main>
 
 <div id="tmodal" class="modal hidden"><div class="tm-box"><div class="tm-head" id="tm-head"></div><button class="tm-x" id="tm-x" title="닫기 (Esc)">✕</button><div class="tm-body" id="tm-body"></div></div></div>
+<div id="pwmodal" class="modal hidden"><div class="modal-box"><h2 style="margin:0 0 6px">팀 기록 비밀번호</h2><p class="small muted" style="margin:0 0 10px">다른 컴퓨터가 보관한 기록을 열려면 비밀번호가 필요합니다. 한 번 맞게 넣으면 이 컴퓨터는 기억합니다.</p><input type="password" id="pw-in" autocomplete="off" placeholder="비밀번호" style="width:100%;box-sizing:border-box;padding:9px 11px;font-size:15px;border:1px solid #cbd2dc;border-radius:7px"><p id="pw-err" class="warn small" style="min-height:1.2em;margin:6px 0 0"></p><div class="modal-actions"><button id="pw-no" class="btn ghost">취소</button><button id="pw-yes" class="btn">열기</button></div></div></div>
 <div id="modal" class="modal hidden"><div class="modal-box"><p id="modal-text"></p><div class="modal-actions"><button id="modal-no" class="btn ghost">취소</button><button id="modal-yes" class="btn">확인</button></div></div></div>
 <script src="app/papers.js"></script>
 <script src="app/survey.js"></script>
 <script src="app/firebase-config.js"></script>
 <script src="app/net.js"></script>
 <script src="app/core.js"></script>
+<script src="app/teamkey.js"></script>
 <script src="app/teamstore.js"></script>
 <script src="app/boot.js"></script>
 </body>
