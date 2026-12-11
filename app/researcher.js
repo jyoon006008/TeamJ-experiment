@@ -1,7 +1,8 @@
 /* 팀 J 실험 시스템 — 연구자 화면 (관제, researcher.html)
  * 같은 브라우저에서 experiment.html(참가자 화면)과 함께 연다. 여기서 시작·다음 참가자를 누르면 참가자 화면이 바로 바뀌고,
  * 참가자가 제출할 때마다 이 화면의 기록이 바로 갱신된다(localStorage 'storage' 이벤트).
- * JSON은 자동으로 내려받지 않는다. 위쪽 '데이터 내려받기 (JSON)' 버튼으로 저장한다(인터뷰 메모도 함께 저장됨).
+ * 끝난 기록(인터뷰 메모 포함)은 팀 기록에 자동 보관된다. 위쪽 '전체 데이터 내려받기'는 팀 기록에서 P01~P16 중 완료된 참가자만
+ * '전체 데이터 폴더를 담은 zip(전체 데이터.zip)으로 내려받는다(분석용: python tools/score.py "전체 데이터").
  */
 (function () {
   "use strict";
@@ -14,6 +15,7 @@
   let shownSid, ivSid;
   let viewSid = null; // 보관된 기록에서 누른 지난 참가자 (null이면 현재 참가자)
   let view = "ctrl";
+  let allBusy = false; // 전체 데이터 내려받는 중
   const NET = window.TJNET && window.TJNET.on ? window.TJNET : null; // 다른 컴퓨터의 참가자 화면과 방 코드로 연결된 경우
   let lastPing = null, lastPingAt = 0, pendingJump = null;
   let netRestored = !NET;
@@ -46,8 +48,7 @@
 
   // ---------- 위쪽 관제 바
   function renderTower() {
-    $("dl").disabled = !S;
-    $("dl").textContent = S && exported(S) ? "데이터 내려받기 (JSON) ✓" : "데이터 내려받기 (JSON)";
+    if (!allBusy) { $("dl").disabled = false; $("dl").textContent = "전체 데이터 내려받기"; }
   }
   function setView(v) {
     view = v;
@@ -59,7 +60,7 @@
   $("tab-ctrl").onclick = () => setView("ctrl");
   $("tab-iv").onclick = () => setView("iv");
   $("tab-ed").onclick = () => setView("ed");
-  $("dl").onclick = () => { if (S) { exportData(S); archive(S); update(); } };
+  $("dl").onclick = () => downloadAll();
   $("next").onclick = async () => {
     if (!S) { setView("ctrl"); const el = $("pid"); if (el) el.focus(); return; }
     // 참가자 컴퓨터에 아직 서버로 못 보낸 기록이 있으면, 지금 넘어가면 그 기록은 이 JSON에 들어가지 않는다
@@ -130,7 +131,7 @@
       const st = isEnd(s) ? `<span class="pill done">완료</span>` : `<span class="pill live">진행중</span><div class="small muted">${esc(stepLabel(s))}</div>`;
       const sel = viewSid ? s.sid === viewSid : S && s.sid === S.sid;
       return `<tr class="pick${sel ? " sel" : ""}" data-view="${esc(s.sid)}" title="눌러서 이 참가자 기록 보기"><td><b>${esc(s.pid)}</b>${S && s.sid === S.sid ? '<div class="small muted">현재</div>' : STORE && STORE.isForeign(s.sid) ? '<div class="small muted">팀 기록에서 엶</div>' : ""}</td><td class="small">${day(s.created)}<div>${hm(s.created)}</div></td><td>${st}</td><td><button class="btn ghost sm" data-sid="${esc(s.sid)}">JSON</button></td></tr>`;
-    }).join("")}</table><p class="small muted">줄을 누르면 그 참가자의 기록이 오른쪽에 보입니다. 백업용이며, 실험 데이터는 각 참가자가 끝날 때 내려받은 JSON 파일을 쓰세요.</p></div>`;
+    }).join("")}</table><p class="small muted">줄을 누르면 그 참가자의 기록이 오른쪽에 보입니다. 백업용입니다. 분석용 데이터는 위쪽 '전체 데이터 내려받기'로 받으세요.</p></div>`;
     $("arch").querySelectorAll("button[data-sid]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); exportData(a[b.dataset.sid]); update(); }));
     $("arch").querySelectorAll("tr[data-view]").forEach((tr) => (tr.onclick = () => {
       viewSid = S && tr.dataset.view === S.sid ? null : tr.dataset.view;
@@ -167,7 +168,7 @@
           <button class="btn ghost sm" id="jnext" ${isEnd(S) ? "disabled" : ""}>다음 단계로${!isEnd(S) ? ` <span class="muted">(${esc(stepLabel(S, S.steps[S.step + 1]))})</span>` : ""} ▶</button>
           <span class="small muted">참가자 화면이 바로 바뀝니다 (강제 이동)</span>
           <button class="btn ${isEnd(S) ? "" : "ghost "}sm iv-go" id="jiv" title="${esc(S.pid)} 인터뷰 화면으로">인터뷰 <span class="iv-arrow">→</span></button></div>
-        ${isEnd(S) ? `<p class="${exported(S) ? "ok" : "warn"}" style="margin:8px 0 0">${exported(S) ? "완료 · JSON 저장함. 오른쪽 '인터뷰'를 눌러 인터뷰를 진행하세요." : "완료 · 위쪽 '데이터 내려받기 (JSON)'로 저장하세요. 인터뷰 메모까지 담으려면 인터뷰 뒤에 다시 내려받으세요."}</p>` : ""}</div>`;
+        ${isEnd(S) ? (STORE && STORE.configured() ? `<p class="ok" style="margin:8px 0 0">완료 · 기록은 팀 기록에 자동 보관됩니다(인터뷰 메모도 입력하는 대로 보관). 오른쪽 '인터뷰'를 눌러 인터뷰를 진행하세요.</p>` : `<p class="warn" style="margin:8px 0 0">완료 · 왼쪽 '이 브라우저에 보관된 기록'의 JSON 버튼으로 저장하세요. 인터뷰 메모까지 담으려면 인터뷰 뒤에 내려받으세요.</p>`) : ""}</div>`;
       renderElapsed();
       $("jprev").onclick = () => jump(-1);
       $("jnext").onclick = () => jump(1);
@@ -352,8 +353,8 @@
     return `${p2(Math.floor(sec / 60))}:${p2(sec % 60)}`;
   }
   function ivTeamLine(sid) { // 메모가 팀 기록에 들어갔는지
-    if (!STORE || !STORE.configured()) return `<p class="small muted" style="margin:8px 0 0">입력하는 동안 이 브라우저에 자동 저장됩니다. 파일로 남기려면 위쪽 '데이터 내려받기 (JSON)'를 누르세요(메모 포함).</p>`;
-    if (ivForeign(sid)) return `<p class="small warn" style="margin:8px 0 0">다른 컴퓨터가 진행한 기록입니다. 여기서 고친 메모는 이 브라우저에만 남고 팀 기록에는 올라가지 않습니다. 남기려면 위쪽 'JSON 내려받기'를 누르세요.</p>`;
+    if (!STORE || !STORE.configured()) return `<p class="small muted" style="margin:8px 0 0">입력하는 동안 이 브라우저에 자동 저장됩니다. 파일로 남기려면 왼쪽 보관 기록의 JSON 버튼을 누르세요(메모 포함).</p>`;
+    if (ivForeign(sid)) return `<p class="small warn" style="margin:8px 0 0">다른 컴퓨터가 진행한 기록입니다. 여기서 고친 메모는 이 브라우저에만 남고 팀 기록에는 올라가지 않습니다. 남기려면 노란 띠의 'JSON 내려받기'를 누르세요.</p>`;
     const busy = STORE.state.busy[sid] || ivUpTimers[sid], err = STORE.state.error[sid], at = STORE.uploadedAt(sid);
     return `<p class="small ${err ? "warn" : busy ? "muted" : at ? "ok" : "muted"}" style="margin:8px 0 0">${err ? "팀 기록에 올리지 못했습니다 (" + esc(err) + "). 인터넷 연결을 확인하고 '인터뷰 메모 저장'을 다시 누르세요." : busy ? "팀 기록에 올리는 중…" : at ? "입력한 메모는 팀 기록에 자동 보관됩니다 · 마지막 반영 " + esc(hm(at)) : "입력한 메모는 이 브라우저와 팀 기록에 자동 보관됩니다."}</p>`;
   }
@@ -448,7 +449,7 @@
       ${st.listError ? `<p class="small warn">목록을 불러오지 못했습니다: ${esc(st.listError)}</p>` : ""}
       ${list.length ? `<table class="mini arch">${list.map((m) => `<tr class="pick${opening === m.key ? " sel" : ""}" data-team="${esc(m.key)}" title="눌러서 이 참가자 기록 보기${STORE.unlocked() ? "" : " (처음 한 번 비밀번호)"}"><td><b>${esc(m.pid)}</b>${m.mine ? '<div class="small muted">이 브라우저</div>' : ""}</td><td class="small">${day(m.created)}</td><td>${m.done ? '<span class="pill done">완료</span>' : '<span class="pill live">중단</span>'}</td></tr>`).join("")}</table>` : `<p class="small muted">${st.loading ? "불러오는 중…" : "아직 보관된 기록이 없습니다."}</p>`}
       <p class="small muted">모든 연구자 컴퓨터의 기록이 여기 모입니다. 줄을 누르면 오른쪽에 기록이 보입니다.</p>
-      <p class="small" style="margin:6px 0 0">${STORE.unlocked() ? `🔓 이 컴퓨터에서 열림 · ${list.length ? '<button class="btn ghost sm" id="ts-all">전체 내려받기 (JSON)</button> ' : ""}<button class="btn ghost sm" id="ts-lock">이 컴퓨터 잠그기</button>` : "🔒 잠김 · 처음 한 번 비밀번호를 넣으면 이 컴퓨터는 기억합니다"}</p></div>`;
+      <p class="small" style="margin:6px 0 0">${STORE.unlocked() ? `🔓 이 컴퓨터에서 열림 · ${list.length ? '<button class="btn ghost sm" id="ts-all" title="테스트 기록까지 모두 한 파일로 (split_records.py용)">모든 기록 한 파일로</button> ' : ""}<button class="btn ghost sm" id="ts-lock">이 컴퓨터 잠그기</button>` : "🔒 잠김 · 처음 한 번 비밀번호를 넣으면 이 컴퓨터는 기억합니다"}</p></div>`;
     el.querySelectorAll("tr[data-team]").forEach((tr) => (tr.onclick = () => openTeam(list.find((m) => m.key === tr.dataset.team))));
     if ($("ts-lock")) $("ts-lock").onclick = async () => { if (await modal("이 컴퓨터가 기억한 팀 기록 비밀번호를 지웁니다. 다시 열려면 비밀번호를 넣어야 합니다. (이미 열어 본 기록은 '이 브라우저에 보관된 기록'에 남습니다.)", "잠그기")) STORE.lock(); };
     if ($("ts-all")) $("ts-all").onclick = downloadTeam;
@@ -493,12 +494,77 @@
   }
   async function downloadTeam() {
     const list = STORE.state.list || [], out = {}, bad = [];
+    if (!STORE.unlocked() && !(await askPassword())) return;
     const b = $("ts-all"); if (b) { b.disabled = true; b.textContent = "내려받는 중…"; }
     for (const m of list) { try { const s = await STORE.fetchRecord(m.key); out[s.sid] = s; } catch (e) { bad.push(m.pid + ": " + e.message); } }
     const d = new Date(), z = (n) => String(n).padStart(2, "0");
     download(`teamj_team_records_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.json`, JSON.stringify(out, null, 1));
     renderTeam();
     if (bad.length) await modal(`${Object.keys(out).length}명은 내려받았고, ${bad.length}명은 열지 못했습니다: ${bad.join(" / ")}`, "확인", "닫기");
+  }
+  // ---------- 전체 데이터 내려받기: P01~P16 중 완료된 참가자 → '전체 데이터' 폴더에 P01.json … (테스트·중단 기록은 뺌)
+  const ALL_MAX = 16, ALL_DIR = "전체 데이터";
+  const allPid = (pid) => { const m = /^P(\d{2})$/i.exec(String(pid || "").trim()); return m && +m[1] >= 1 && +m[1] <= ALL_MAX ? "P" + m[1] : null; };
+  async function downloadAll() {
+    if (allBusy) return;
+    const team = !!(STORE && STORE.configured());
+    // 후보: 팀 기록(모든 연구자 컴퓨터). Firebase가 없으면 이 브라우저 보관 기록
+    const cands = team ? (STORE.state.list || []).map((m) => ({ pid: m.pid, created: m.created || "", done: !!m.done, key: m.key }))
+      : Object.values(get(KEYS.archive, {})).map((x) => ({ pid: x.pid, created: x.created || "", done: !!isEnd(x), rec: x }));
+    if (team && STORE.state.loading) { await modal("팀 기록 목록을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.", "확인", "닫기"); return; }
+    const pick = {}, dup = {}, open = new Set(); let other = 0;
+    for (const c of cands) {
+      const p = allPid(c.pid);
+      if (!p) { other++; continue; }
+      if (!c.done) { open.add(p); continue; }
+      if (pick[p]) { dup[p] = (dup[p] || 1) + 1; if (c.created < pick[p].created) continue; } // 같은 번호가 둘 이상이면 가장 늦게 시작한 것
+      pick[p] = c;
+    }
+    const pids = Object.keys(pick).sort();
+    if (!pids.length) { await modal(`내려받을 기록이 없습니다. P01~P${ALL_MAX} 중 완료된 참가자가 아직 없습니다.`, "확인", "닫기"); return; }
+    if (team && !STORE.unlocked() && !(await askPassword())) return;
+    // 브라우저는 다운로드 폴더에 폴더를 직접 만들 수 없다(폴더 고르기 창도 다운로드·문서 폴더는 막음).
+    // 그래서 '전체 데이터' 폴더를 담은 '전체 데이터.zip' 하나로 내려받는다. 압축을 풀면 전체 데이터/P01.json …
+    allBusy = true; const b = $("dl"); b.disabled = true; b.textContent = "내려받는 중…";
+    const files = [], bad = [];
+    try {
+      for (const p of pids) {
+        b.textContent = `내려받는 중… ${files.length + bad.length + 1}/${pids.length}`;
+        try { const s = team ? await STORE.fetchRecord(pick[p].key) : exportPayload(pick[p].rec); files.push({ name: p + ".json", text: JSON.stringify(s, null, 1) }); }
+        catch (e) { bad.push(p + ": " + (e.message || e)); }
+      }
+      if (!files.length) throw new Error(bad.join(" / "));
+      const enc = new TextEncoder();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(zipBlob(files.map((f) => ({ name: ALL_DIR + "/" + f.name, data: enc.encode(f.text) }))));
+      a.download = ALL_DIR + ".zip"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      const got = files.map((f) => f.name.replace(".json", ""));
+      const missing = []; for (let i = 1; i <= ALL_MAX; i++) { const p = "P" + String(i).padStart(2, "0"); if (!pick[p]) missing.push(p + (open.has(p) ? "(중단됨)" : "")); }
+      const lines = [`다운로드 폴더에 '${ALL_DIR}.zip'으로 ${got.length}명을 저장했습니다.`, got.join(", "), "", `zip을 마우스 오른쪽 → '압축 풀기'를 누르면 '${ALL_DIR}' 폴더 안에 P01.json … 이 있습니다.`];
+      if (missing.length) lines.push("", `빠진 번호: ${missing.join(", ")}`);
+      if (Object.keys(dup).length) lines.push("", `같은 번호가 여러 개: ${Object.entries(dup).map(([p, n]) => `${p}(${n}개)`).join(", ")} → 가장 늦게 시작한 완료 기록을 넣었습니다.`);
+      if (other) lines.push("", `테스트 등 P01~P${ALL_MAX}이 아닌 기록 ${other}개는 넣지 않았습니다.`);
+      if (bad.length) lines.push("", `열지 못한 기록: ${bad.join(" / ")}`);
+      await modal(lines.join("\n"), "확인", "닫기");
+    } catch (e) { await modal("저장하지 못했습니다: " + (e.message || e), "확인", "닫기"); }
+    finally { allBusy = false; renderTower(); }
+  }
+  function zipBlob(files) { // [{name, data: Uint8Array}] → 압축 없이 묶은 zip (한글 파일 이름: UTF-8 표시)
+    const T = zipBlob.t || (zipBlob.t = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }));
+    const crc = (d) => { let c = 0xffffffff; for (let i = 0; i < d.length; i++) c = T[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const enc = new TextEncoder(), now = new Date(), parts = [], cen = []; let off = 0, csize = 0;
+    const tm = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1), dt = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    for (const f of files) {
+      const nm = enc.encode(f.name), c = crc(f.data), n = f.data.length;
+      const h = new DataView(new ArrayBuffer(30));
+      [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, tm, 2], [12, dt, 2], [14, c, 4], [18, n, 4], [22, n, 4], [26, nm.length, 2], [28, 0, 2]].forEach(([o, v, z]) => (z === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true)));
+      parts.push(h.buffer, nm, f.data);
+      const e = new DataView(new ArrayBuffer(46));
+      [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, tm, 2], [14, dt, 2], [16, c, 4], [20, n, 4], [24, n, 4], [28, nm.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]].forEach(([o, v, z]) => (z === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true)));
+      cen.push(e.buffer, nm); csize += 46 + nm.length; off += 30 + nm.length + n;
+    }
+    const end = new DataView(new ArrayBuffer(22));
+    [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, csize, 4], [16, off, 4]].forEach(([o, v, z]) => (z === 4 ? end.setUint32(o, v, true) : end.setUint16(o, v, true)));
+    return new Blob([...parts, ...cen, end.buffer], { type: "application/zip" });
   }
   if (STORE && STORE.configured()) { // 지난번에 보관을 못 끝낸 기록이 있으면 다시 보냄
     STORE.onChange(renderTeam);
