@@ -5,7 +5,7 @@
  */
 (function () {
   "use strict";
-  const { FIELDS, KEYS, SV, iso, esc, get, put, download, blockName, newSession, stepLabel, exportData, exportPayload, quickScore } = window.TJ;
+  const { FIELDS, KEYS, SV, iso, esc, get, put, download, blockName, newSession, stepLabel, exportData, exportPayload, notesOf, quickScore } = window.TJ;
   const STORE = window.TEAMJ_STORE || null; // 팀 기록 자동 보관 (teamstore.js)
   const autoSent = new Set();
   const teamUpload = (s) => { if (STORE && STORE.configured() && s) STORE.upload(exportPayload(s)); }; // 팀 Firebase에 자동 보관
@@ -150,7 +150,7 @@
       return;
     }
     if (past) {
-      const nt = get(KEYS.notes, {})[past.sid] || past.interview; // 팀 기록에서 가져온 기록은 파일에 든 메모를 보여 줌
+      const nt = notesOf(past); // 팀 기록에서 가져온 기록은 팀 기록에 든 메모를 보여 줌
       const memo = nt ? (SV.interview || []).filter((q) => (nt.q || {})[q.id] && (nt.q[q.id].asked || nt.q[q.id].memo)).map((q) => `<div><b>${esc(q.id)}</b>${nt.q[q.id].asked ? "" : ' <span class="muted">(안 물음)</span>'} ${esc(nt.q[q.id].memo || "")}</div>`).join("") + (nt.memo ? `<div><b>전체</b> ${esc(nt.memo)}</div>` : "") : "";
       $("prog").innerHTML = `<div class="viewing"><div><b>지난 참가자 기록 보기 · ${esc(past.pid)}</b> <span class="small">${past.order === "MA" ? "직접 → AI" : "AI → 직접"} · 시작 ${esc(new Date(past.created).toLocaleString())} · ${isEnd(past) ? "완료" : "중간에 끝남 (" + esc(stepLabel(past)) + ")"}${exported(past) ? " · JSON 받음" : ""}</span></div>
         <span class="row" style="gap:6px"><button class="btn ghost sm" id="pastiv">${esc(past.pid)} 인터뷰 →</button><button class="btn sm" id="backcur">${S ? `현재 참가자(${esc(S.pid)})로 돌아가기` : "닫기"}</button></span></div>
@@ -282,10 +282,23 @@
   // ---------- 인터뷰 페이지
   const notesAll = () => get(KEYS.notes, {});
   function myNotes() {
-    const all = notesAll();
-    return all[IV().sid] || (IV().interview ? JSON.parse(JSON.stringify(IV().interview)) : null) || { pid: IV().pid, timer_start: null, timer_end: null, q: {}, debrief_read: false, memo: "" };
+    const n = notesOf(IV());
+    return n ? JSON.parse(JSON.stringify(n)) : { pid: IV().pid, timer_start: null, timer_end: null, q: {}, debrief_read: false, memo: "" };
   }
-  function saveNotes(n) { const all = notesAll(); n.updated = iso(); all[IV().sid] = n; put(KEYS.notes, all); }
+  // 메모는 이 브라우저에 바로 저장하고, 이 브라우저가 진행한 기록이면 팀 기록에도 올린다(입력 중엔 잠깐 모았다가, 저장 버튼은 바로).
+  // 그래서 시크릿 창을 닫거나 다른 컴퓨터에서 열어도 메모가 남는다. 다른 컴퓨터가 올린 기록은 덮어쓰지 않는다(규칙상 불가).
+  const ivUpTimers = {};
+  const ivForeign = (sid) => !!(STORE && STORE.isForeign(sid));
+  function ivUpload(sid, now) {
+    if (!STORE || !STORE.configured() || ivForeign(sid)) return;
+    clearTimeout(ivUpTimers[sid]);
+    ivUpTimers[sid] = setTimeout(() => {
+      delete ivUpTimers[sid];
+      const s = S && S.sid === sid ? S : get(KEYS.archive, {})[sid];
+      if (s) Promise.resolve(STORE.upload(exportPayload(s))).then(() => { if (view === "iv" && IV() && IV().sid === sid) renderIvSide(); });
+    }, now ? 0 : 1500);
+  }
+  function saveNotes(n, now) { const sid = IV().sid, all = notesAll(); n.updated = iso(); all[sid] = n; put(KEYS.notes, all); ivUpload(sid, now); }
   function renderInterview(force) {
     if (!force && ivSid === (IV() ? IV().sid : null)) { renderIvSide(); return; }
     ivSid = IV() ? IV().sid : null;
@@ -297,7 +310,7 @@
     const lab = (s) => `${s.pid} · ${stampDay(s.created)} ${hm(s.created)} · ${isEnd(s) ? "완료" : "진행중"}${S && s.sid === S.sid ? " (현재)" : ""}`;
     $("iv-qs").innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">인터뷰 ${R ? `· ${esc(R.pid)}` : ""} <span class="muted small">(5~7분, 녹음)</span></h2>
         ${list.length ? `<label class="row small" style="gap:6px">참가자 <select id="ivpick" style="width:auto">${list.map((s) => `<option value="${esc(s.sid)}" ${R && s.sid === R.sid ? "selected" : ""}>${esc(lab(s))}</option>`).join("")}</select></label>` : ""}</div>
-      ${past ? `<div class="viewing" style="margin:10px 0 0"><span class="small"><b>지난 참가자 인터뷰 보기</b> · 여기서 고친 메모는 ${esc(R.pid)} 기록에 저장됩니다. 파일로 남기려면 오른쪽 버튼을 누르세요.</span>
+      ${past ? `<div class="viewing" style="margin:10px 0 0"><span class="small"><b>지난 참가자 인터뷰 보기</b> · ${ivForeign(R.sid) ? "다른 컴퓨터가 진행한 기록이라 여기서 고친 메모는 이 브라우저에만 남습니다. 파일로 남기려면 오른쪽 버튼을 누르세요." : `여기서 고친 메모는 ${esc(R.pid)} 기록과 팀 기록에 저장됩니다.`}</span>
         <span class="row" style="gap:6px"><button class="btn ghost sm" id="ivdl">${esc(R.pid)} JSON 내려받기${exported(R) ? " ✓" : ""}</button>${S ? `<button class="btn sm" id="ivcur">현재 참가자(${esc(S.pid)})로</button>` : ""}</span></div>` : ""}
       <p class="small muted" style="margin:0">참가자가 이미 말한 내용은 꼬리 질문으로 다시 묻지 않습니다. 꼬리 질문(↳)은 적힌 조건이 맞을 때만 씁니다. 메모는 자동 저장되고 JSON에 함께 들어갑니다.</p>
       ${R ? "" : `<p class="warn" style="margin:8px 0 0">진행 중인 참가자가 없습니다. 지난 참가자를 보려면 위 목록에서 고르세요.</p>`}</div>`
@@ -338,6 +351,12 @@
     const sec = n.timer_start ? Math.round(((n.timer_end ? Date.parse(n.timer_end) : Date.now()) - Date.parse(n.timer_start)) / 1000) : 0;
     return `${p2(Math.floor(sec / 60))}:${p2(sec % 60)}`;
   }
+  function ivTeamLine(sid) { // 메모가 팀 기록에 들어갔는지
+    if (!STORE || !STORE.configured()) return `<p class="small muted" style="margin:8px 0 0">입력하는 동안 이 브라우저에 자동 저장됩니다. 파일로 남기려면 위쪽 '데이터 내려받기 (JSON)'를 누르세요(메모 포함).</p>`;
+    if (ivForeign(sid)) return `<p class="small warn" style="margin:8px 0 0">다른 컴퓨터가 진행한 기록입니다. 여기서 고친 메모는 이 브라우저에만 남고 팀 기록에는 올라가지 않습니다. 남기려면 위쪽 'JSON 내려받기'를 누르세요.</p>`;
+    const busy = STORE.state.busy[sid] || ivUpTimers[sid], err = STORE.state.error[sid], at = STORE.uploadedAt(sid);
+    return `<p class="small ${err ? "warn" : busy ? "muted" : at ? "ok" : "muted"}" style="margin:8px 0 0">${err ? "팀 기록에 올리지 못했습니다 (" + esc(err) + "). 인터넷 연결을 확인하고 '인터뷰 메모 저장'을 다시 누르세요." : busy ? "팀 기록에 올리는 중…" : at ? "입력한 메모는 팀 기록에 자동 보관됩니다 · 마지막 반영 " + esc(hm(at)) : "입력한 메모는 이 브라우저와 팀 기록에 자동 보관됩니다."}</p>`;
+  }
   function renderIvSide() {
     if (!IV()) { $("iv-side").innerHTML = ""; return; }
     const n = myNotes();
@@ -357,7 +376,7 @@
         <div class="row"><button class="btn sm" id="tstart">${run ? "멈춤" : n.timer_start ? "다시 시작" : "시작"}</button><span class="small muted">질문 ${asked}/${(SV.interview || []).length} 물음${n.debrief_read ? " · 디브리핑 읽음" : ""}</span></div></div>
       <div class="card"><div class="row" style="justify-content:space-between"><button class="btn" id="ivsave">인터뷰 메모 저장</button>
         <span class="small ${n.saved_at ? "ok" : "muted"}" id="ivsaved">${n.saved_at ? "저장됨 " + esc(hm(n.saved_at)) : "아직 저장 버튼을 누르지 않음"}</span></div>
-        <p class="small muted" style="margin:8px 0 0">입력하는 동안에도 이 브라우저에 자동 저장됩니다. 파일로 남기려면 위쪽 '데이터 내려받기 (JSON)'를 누르세요(메모 포함).</p></div>
+        ${ivTeamLine(IV().sid)}</div>
       <div class="card"><h2>인터뷰 참고 <span class="small muted">(연구자만)</span></h2><table class="mini">
         <tr><th></th><th>직접 입력</th><th>AI 자동 채우기</th></tr>
         <tr><td>평균 시간</td><td>${sec2("manual")}</td><td>${sec2("ai")}</td></tr>
@@ -382,7 +401,7 @@
       document.querySelectorAll(".ivask").forEach((c) => { const o = m.q[c.dataset.q] || {}; m.q[c.dataset.q] = { ...o, asked: c.checked, asked_at: c.checked ? o.asked_at || iso() : null }; });
       if ($("ivmemo_all")) m.memo = $("ivmemo_all").value;
       if ($("ivdeb")) { m.debrief_read = $("ivdeb").checked; m.debrief_at = m.debrief_read ? m.debrief_at || iso() : null; }
-      m.saved_at = iso(); saveNotes(m); renderIvSide();
+      m.saved_at = iso(); saveNotes(m, true); renderIvSide();
     };
   }
 
